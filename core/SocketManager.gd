@@ -115,18 +115,68 @@ func attach_part_to_socket(part: BasePart, socket_index: int) -> bool:
 
 
 func detach_part(part: BasePart) -> void:
+	var freed_idx: int = -1
 	for idx: int in range(_occupants.size()):
 		if _occupants[idx] == part:
 			_occupants[idx] = null
+			freed_idx = idx
 		if _reserved_by[idx] == part:
 			_reserved_by[idx] = null
+	if freed_idx != -1 and _ring_indices[freed_idx] < 2:
+		_compact_into_slot(freed_idx)
+
+
+func _compact_into_slot(empty_idx: int) -> void:
+	var target_ring: int = _ring_indices[empty_idx]
+	if _reserved_by[empty_idx] != null and is_instance_valid(_reserved_by[empty_idx]):
+		return
+	var target_pos: Vector3 = _sockets[empty_idx].global_position
+	var best_outer_idx: int = -1
+	var best_dist_sq: float = INF
+	for idx: int in range(_occupants.size()):
+		if _ring_indices[idx] <= target_ring:
+			continue
+		var occ: Variant = _occupants[idx]
+		if not is_instance_valid(occ):
+			continue
+		var candidate: BasePart = occ as BasePart
+		if candidate == null or candidate.part_data == null:
+			continue
+		if candidate.part_data.category == PartData.PartCategory.RANGED:
+			continue
+		var dsq: float = _sockets[idx].global_position.distance_squared_to(target_pos)
+		if dsq < best_dist_sq:
+			best_dist_sq = dsq
+			best_outer_idx = idx
+	if best_outer_idx == -1:
+		return
+	var moving_part: BasePart = _occupants[best_outer_idx]
+	_occupants[best_outer_idx] = null
+	_occupants[empty_idx] = moving_part
+	moving_part.socket_index = empty_idx
+	var old_parent: Node = moving_part.get_parent()
+	if old_parent != null:
+		old_parent.remove_child(moving_part)
+	var new_socket: Node3D = _sockets[empty_idx]
+	new_socket.add_child(moving_part)
+	moving_part.rotation = Vector3.ZERO
+	var tw: Tween = moving_part.create_tween()
+	tw.tween_property(moving_part, "position", Vector3.ZERO, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+func get_socket_ring(socket_index: int) -> int:
+	if socket_index < 0 or socket_index >= _ring_indices.size():
+		return 0
+	return _ring_indices[socket_index]
 
 
 func cancel_all_pulling_reservations() -> void:
 	for idx: int in range(_reserved_by.size()):
-		var res_part: BasePart = _reserved_by[idx]
-		if res_part != null and is_instance_valid(res_part) and res_part.state == BasePart.PartState.PULLING:
-			res_part.cancel_pull_to_loose()
+		var raw_part: Variant = _reserved_by[idx]
+		if is_instance_valid(raw_part):
+			var res_part: BasePart = raw_part as BasePart
+			if res_part != null and res_part.state == BasePart.PartState.PULLING:
+				res_part.cancel_pull_to_loose()
 		_reserved_by[idx] = null
 
 
