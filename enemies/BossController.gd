@@ -21,7 +21,7 @@ enum TelegraphAction {
 	TITAN_RUNE_VOLLEY
 }
 
-const ARENA_BOUND: float = 27.5
+const FALLBACK_WORLD_BOUND: float = 135.0
 const FOOTMAN_DATA_PATH: String = "res://enemies/data/footman.tres"
 const ARCHER_DATA_PATH: String = "res://enemies/data/archer.tres"
 const BALLISTA_PART_PATH: String = "res://parts/resources/ballista.tres"
@@ -411,8 +411,9 @@ func _physics_process(delta: float) -> void:
 	velocity = Vector3(move_dir.x * boss_data.move_speed * speed_mult + _knockback_vel.x, 0.0, move_dir.z * boss_data.move_speed * speed_mult + _knockback_vel.z)
 	move_and_slide()
 
-	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
-	global_position.z = clampf(global_position.z, -ARENA_BOUND, ARENA_BOUND)
+	var world_bound: float = _get_world_bound()
+	global_position.x = clampf(global_position.x, -world_bound, world_bound)
+	global_position.z = clampf(global_position.z, -world_bound, world_bound)
 	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
 
 	if dir_to_core.length_squared() > 0.01 and not _is_telegraphing and _stagger_timer <= 0.0:
@@ -432,6 +433,13 @@ func _physics_process(delta: float) -> void:
 	if _contact_cd <= 0.0 and _stagger_timer <= 0.0 and dist_to_core <= boss_data.collision_radius + 1.35:
 		_contact_cd = 1.0
 		_hit_player_or_parts(core, dir_to_core, boss_data.contact_damage)
+
+
+func _get_world_bound() -> float:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return FALLBACK_WORLD_BOUND
+	return maxf(MedievalLevelBuilder.get_world_bound(tree) - 3.5, 40.0)
 
 
 func _get_special_cooldown_scale() -> float:
@@ -755,14 +763,15 @@ func _process_charge(delta: float, core: Node3D) -> void:
 	velocity = Vector3(_charge_dir.x * _charge_speed, 0.0, _charge_dir.z * _charge_speed)
 	move_and_slide()
 
+	var world_bound: float = _get_world_bound()
 	var hit_wall: bool = (
-		(global_position.x >= ARENA_BOUND - 0.15 and _charge_dir.x > 0.1)
-		or (global_position.x <= -ARENA_BOUND + 0.15 and _charge_dir.x < -0.1)
-		or (global_position.z >= ARENA_BOUND - 0.15 and _charge_dir.z > 0.1)
-		or (global_position.z <= -ARENA_BOUND + 0.15 and _charge_dir.z < -0.1)
+		(global_position.x >= world_bound - 0.15 and _charge_dir.x > 0.1)
+		or (global_position.x <= -world_bound + 0.15 and _charge_dir.x < -0.1)
+		or (global_position.z >= world_bound - 0.15 and _charge_dir.z > 0.1)
+		or (global_position.z <= -world_bound + 0.15 and _charge_dir.z < -0.1)
 	)
-	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
-	global_position.z = clampf(global_position.z, -ARENA_BOUND, ARENA_BOUND)
+	global_position.x = clampf(global_position.x, -world_bound, world_bound)
+	global_position.z = clampf(global_position.z, -world_bound, world_bound)
 	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
 
 	if boss_data.archetype == BossData.BossArchetype.HARVEST_WAGON:
@@ -869,9 +878,10 @@ func _execute_pyro_volley() -> void:
 
 func _start_shield_slam() -> void:
 	var fwd: Vector3 = Vector3(sin(visual_root.rotation.y), 0.0, cos(visual_root.rotation.y))
+	var world_bound: float = _get_world_bound()
 	var center: Vector3 = global_position + fwd * 1.1
-	center.x = clampf(center.x, -ARENA_BOUND, ARENA_BOUND)
-	center.z = clampf(center.z, -ARENA_BOUND, ARENA_BOUND)
+	center.x = clampf(center.x, -world_bound, world_bound)
+	center.z = clampf(center.z, -world_bound, world_bound)
 	_is_telegraphing = true
 	_telegraph_action = TelegraphAction.SHIELD_SLAM
 	_telegraph_timer = SHIELD_SLAM_WINDUP
@@ -939,8 +949,9 @@ func _start_telegraphed_leap(target_pos: Vector3) -> void:
 	_telegraph_timer = GRANITE_LEAP_WINDUP
 	_telegraph_duration = GRANITE_LEAP_WINDUP
 	_leap_start = global_position
-	var clamped_x: float = clampf(target_pos.x, -ARENA_BOUND, ARENA_BOUND)
-	var clamped_z: float = clampf(target_pos.z, -ARENA_BOUND, ARENA_BOUND)
+	var world_bound: float = _get_world_bound()
+	var clamped_x: float = clampf(target_pos.x, -world_bound, world_bound)
+	var clamped_z: float = clampf(target_pos.z, -world_bound, world_bound)
 	_leap_target = Vector3(clamped_x, MedievalLevelBuilder.get_ground_y(get_tree(), clamped_x, clamped_z), clamped_z)
 	var is_titan: bool = boss_data != null and boss_data.archetype == BossData.BossArchetype.RUNE_TITAN
 	var leap_rad: float = TITAN_LEAP_RADIUS if is_titan else GRANITE_LEAP_RADIUS
@@ -1037,8 +1048,9 @@ func _lob_radial_boulders(
 			var dist: float = randf_range(min_ring_dist, max_ring_dist)
 			offset = Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
 		var tp: Vector3 = center_pos + offset
-		tp.x = clampf(tp.x, -ARENA_BOUND, ARENA_BOUND)
-		tp.z = clampf(tp.z, -ARENA_BOUND, ARENA_BOUND)
+		var world_bound: float = _get_world_bound()
+		tp.x = clampf(tp.x, -world_bound, world_bound)
+		tp.z = clampf(tp.z, -world_bound, world_bound)
 		var cfg: Dictionary = {
 			"is_player": false,
 			"origin": global_position + Vector3(0.0, 2.8, 0.0),
@@ -1150,11 +1162,12 @@ func _start_bell_summon() -> void:
 	var spawn_count: int = 4 if current_phase >= 2 else 3
 	var base_ang: float = randf() * TAU
 	_spawn_telegraph_circle(global_position, BELL_SUMMON_RADIUS, BELL_SUMMON_WINDUP_DUR, VisualBuilder.COL_GOLD)
+	var world_bound: float = _get_world_bound()
 	for i: int in range(spawn_count):
 		var ang: float = base_ang + (float(i) / float(spawn_count)) * TAU
 		var sp: Vector3 = global_position + Vector3(cos(ang) * 3.6, 0.0, sin(ang) * 3.6)
-		sp.x = clampf(sp.x, -ARENA_BOUND + 1.0, ARENA_BOUND - 1.0)
-		sp.z = clampf(sp.z, -ARENA_BOUND + 1.0, ARENA_BOUND - 1.0)
+		sp.x = clampf(sp.x, -world_bound + 1.0, world_bound - 1.0)
+		sp.z = clampf(sp.z, -world_bound + 1.0, world_bound - 1.0)
 		sp.y = MedievalLevelBuilder.get_ground_y(get_tree(), sp.x, sp.z)
 		_bell_spawn_positions.append(sp)
 		_spawn_telegraph_circle(sp, BELL_SPAWN_RING_RADIUS, BELL_SUMMON_WINDUP_DUR, VisualBuilder.COL_GOLD)
@@ -1255,10 +1268,11 @@ func _execute_train_volley() -> void:
 
 func _build_spaced_salvo_targets(center_pos: Vector3, total_count: int, ring_dist: float, min_spacing: float) -> Array[Vector3]:
 	var targets: Array[Vector3] = []
+	var world_bound: float = _get_world_bound()
 	var first: Vector3 = Vector3(
-		clampf(center_pos.x, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5),
+		clampf(center_pos.x, -world_bound + 1.5, world_bound - 1.5),
 		0.0,
-		clampf(center_pos.z, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5)
+		clampf(center_pos.z, -world_bound + 1.5, world_bound - 1.5)
 	)
 	targets.append(first)
 	var outer_count: int = maxi(total_count - 1, 0)
@@ -1266,8 +1280,8 @@ func _build_spaced_salvo_targets(center_pos: Vector3, total_count: int, ring_dis
 	for i: int in range(outer_count):
 		var ang: float = base_ang + (float(i) / float(maxi(outer_count, 1))) * TAU
 		var cand: Vector3 = first + Vector3(cos(ang) * ring_dist, 0.0, sin(ang) * ring_dist)
-		cand.x = clampf(cand.x, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5)
-		cand.z = clampf(cand.z, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5)
+		cand.x = clampf(cand.x, -world_bound + 1.5, world_bound - 1.5)
+		cand.z = clampf(cand.z, -world_bound + 1.5, world_bound - 1.5)
 		var too_close: bool = false
 		for existing: Vector3 in targets:
 			if Vector2(cand.x - existing.x, cand.z - existing.z).length() < min_spacing:

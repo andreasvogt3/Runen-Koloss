@@ -10,11 +10,15 @@ const BASE_DECEL: float = 21.0
 const MIN_SPEED_RATIO: float = 0.36
 const MASS_PENALTY_FACTOR: float = 0.30
 const SOCKET_SPIN_SPEED: float = 0.42
-const ARENA_BOUND: float = 28.8
+const FALLBACK_WORLD_BOUND: float = 138.0
 const BOUNCE_RESTITUTION: float = 0.42
 const BOUNCE_MIN_NUDGE: float = 1.6
 const BOUNDARY_THUD_MIN_SPEED: float = 4.5
 const BOUNDARY_THUD_COOLDOWN: float = 0.35
+const COMBO_WINDOW: float = 4.5
+const FURROW_POOL_SIZE: int = 24
+const FURROW_STEP_DIST: float = 2.0
+const FURROW_MIN_SPEED: float = 5.5
 const INVULN_DURATION: float = 0.22
 const CORE_RAM_COOLDOWN: float = 0.4
 const CORE_RAM_DAMAGE: float = 10.0
@@ -76,6 +80,19 @@ var _dash_vel: Vector3 = Vector3.ZERO
 var _boundary_thud_cd: float = 0.0
 var _nova_charge_mesh: MeshInstance3D = null
 
+var _momentum: float = 0.0
+var _prev_ground_y: float = 0.0
+var _momentum_emit_timer: float = 0.0
+var _combo_count: int = 0
+var _combo_timer: float = 0.0
+var _shrine_buff_timer: float = 0.0
+var _shrine_buff_type: int = 0
+var _furrow_pool: Array[MeshInstance3D] = []
+var _furrow_idx: int = 0
+var _last_furrow_pos: Vector3 = Vector3.ZERO
+var _furrow_mesh: CylinderMesh = null
+var _furrow_mat: StandardMaterial3D = null
+
 
 func _ready() -> void:
 	add_to_group("player_core")
@@ -85,10 +102,14 @@ func _ready() -> void:
 	_aura_mesh = VisualBuilder.build_magnet_aura(magnet_aura_root)
 	magnet_aura_root.visible = false
 	_build_nova_charge_ring()
+	_prev_ground_y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
+	_last_furrow_pos = global_position
 
 	EventBus.upgrade_selected.connect(_on_upgrade_selected)
 	EventBus.part_attached.connect(_on_parts_changed)
 	EventBus.part_detached.connect(_on_parts_changed)
+	EventBus.enemy_killed.connect(_on_destruction_enemy_killed)
+	EventBus.camp_destroyed.connect(_on_destruction_camp_destroyed)
 	_emit_stats()
 
 
@@ -102,12 +123,57 @@ func get_weapon_damage_mult() -> float:
 
 
 func get_weapon_fire_rate_mult() -> float:
-	return weapon_fire_rate_mult
+	var shrine_bonus: float = 0.30 if _shrine_buff_timer > 0.0 else 0.0
+	return weapon_fire_rate_mult + shrine_bonus
+
+
+func get_momentum_ratio() -> float:
+	return _momentum
+
+
+func get_momentum_damage_mult() -> float:
+	return 1.0 + _momentum * 1.2
+
+
+func get_combo_count() -> int:
+	return _combo_count
+
+
+func get_combo_shard_mult() -> float:
+	return 1.0 + minf(float(_combo_count) * 0.10, 2.0)
+
+
+func register_destruction_credit(points: int = 1) -> void:
+	_combo_count += maxi(points, 1)
+	_combo_timer = COMBO_WINDOW
+	EventBus.combo_updated.emit(_combo_count, get_combo_shard_mult(), 1.0)
+
+
+func apply_shrine_buff(buff_type: int, duration: float = 20.0) -> void:
+	_shrine_buff_type = buff_type
+	_shrine_buff_timer = maxf(_shrine_buff_timer, duration)
+	current_hp = minf(current_hp + max_hp * 0.20, max_hp)
+	add_temp_armor(15.0, duration * 0.5)
+	_play_core_squash(1.1)
+	EventBus.momentum_updated.emit(_momentum, true)
+	_emit_stats()
+
+
+func apply_forge_temper() -> void:
+	current_hp = minf(current_hp + 25.0, max_hp)
+	add_temp_armor(25.0, 12.0)
+	if socket_manager != null:
+		socket_manager.apply_hp_upgrade(part_hp_mult, 0.55)
+	if _synergy_manager != null and _synergy_manager.has_method("_check_ranged_merge"):
+		_synergy_manager.call("_check_ranged_merge")
+	_play_core_squash(1.15)
+	_emit_stats()
 
 
 func collect_rune_shard(amount: int) -> void:
-	total_shards += amount
-	EventBus.xp_gained.emit(amount, total_shards)
+	var scaled_amount: int = maxi(int(round(float(amount) * get_combo_shard_mult())), amount)
+	total_shards += scaled_amount
+	EventBus.xp_gained.emit(scaled_amount, total_shards)
 
 
 func get_total_mass() -> float:
@@ -122,7 +188,17 @@ func get_speed_ratio() -> float:
 
 
 func get_effective_magnet_radius() -> float:
-	return magnet_radius + socket_manager.get_total_magnet_bonus()
+	var base_rad: float = magnet_radius + socket_manager.get_total_magnet_bonus()
+	if _shrine_buff_timer > 0.0:
+		base_rad *= 1.45
+	return base_rad
+
+
+func _get_world_bound() -> float:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return FALLBACK_WORLD_BOUND
+	return MedievalLevelBuilder.get_world_bound(tree)
 
 
 func add_temp_armor(amount: float, duration: float = 6.0) -> void:
@@ -164,7 +240,10 @@ func _physics_process(delta: float) -> void:
 	var input_vec: Vector2 = _read_movement_input()
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
 	var speed_ratio: float = get_speed_ratio()
-	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus())
+	var combo_speed_bonus: float = minf(float(_combo_count) * 0.015, 0.18) if _combo_timer > 0.0 else 0.0
+	var shrine_speed_mult: float = 1.35 if _shrine_buff_timer > 0.0 else 1.0
+	var momentum_speed_bonus: float = 1.0 + _momentum * 0.14
+	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus() + combo_speed_bonus) * shrine_speed_mult * momentum_speed_bonus
 
 	var is_dashing: bool = _dash_timer > 0.0
 	if is_dashing:
@@ -186,8 +265,11 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	_apply_arena_boundary(delta, input_vec, is_dashing)
-	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + 0.78
+	var ground_y: float = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
+	global_position.y = ground_y + 0.78
 
+	_update_momentum_and_combo(delta, ground_y, target_max_speed)
+	_update_roll_furrows(ground_y)
 	_update_visual_roll(delta)
 	_process_avalanche_synergy(delta, input_vec)
 	_process_magnet_pull(delta)
@@ -198,13 +280,78 @@ func _physics_process(delta: float) -> void:
 	_emit_stats()
 
 
+func _update_momentum_and_combo(delta: float, ground_y: float, target_max_speed: float) -> void:
+	if _shrine_buff_timer > 0.0:
+		_shrine_buff_timer = maxf(_shrine_buff_timer - delta, 0.0)
+	var slope_drop: float = _prev_ground_y - ground_y
+	_prev_ground_y = ground_y
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	var mass_factor: float = clampf(get_total_mass() / 16.0, 0.8, 1.55)
+	var prev_momentum: float = _momentum
+	if slope_drop > 0.008 and horiz_speed > 3.5:
+		_momentum = minf(_momentum + slope_drop * 1.15 * mass_factor + delta * 0.25, 1.0)
+	elif horiz_speed >= maxf(target_max_speed * 0.72, 6.0):
+		_momentum = minf(_momentum + delta * 0.28 * mass_factor, 1.0)
+	else:
+		_momentum = maxf(_momentum - delta * 0.34, 0.0)
+
+	_momentum_emit_timer += delta
+	if _momentum_emit_timer >= 0.08 or absf(_momentum - prev_momentum) >= 0.08:
+		_momentum_emit_timer = 0.0
+		EventBus.momentum_updated.emit(_momentum, _shrine_buff_timer > 0.0)
+
+	if _combo_count > 0:
+		_combo_timer = maxf(_combo_timer - delta, 0.0)
+		if _combo_timer <= 0.0:
+			_combo_count = 0
+			EventBus.combo_updated.emit(0, 1.0, 0.0)
+		elif _momentum_emit_timer == 0.0:
+			EventBus.combo_updated.emit(_combo_count, get_combo_shard_mult(), clampf(_combo_timer / COMBO_WINDOW, 0.0, 1.0))
+
+
+func _update_roll_furrows(ground_y: float) -> void:
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	if horiz_speed < FURROW_MIN_SPEED and _momentum < 0.35:
+		return
+	var dist_sq: float = Vector2(global_position.x - _last_furrow_pos.x, global_position.z - _last_furrow_pos.z).length_squared()
+	if dist_sq < (FURROW_STEP_DIST * FURROW_STEP_DIST):
+		return
+	_last_furrow_pos = global_position
+	var container: Node = get_tree().current_scene
+	if container == null:
+		return
+	if _furrow_mesh == null:
+		_furrow_mesh = CylinderMesh.new()
+		_furrow_mesh.top_radius = 0.92
+		_furrow_mesh.bottom_radius = 1.05
+		_furrow_mesh.height = 0.03
+		_furrow_mesh.radial_segments = 10
+		_furrow_mat = VisualBuilder.make_material(Color(0.19, 0.15, 0.11, 1.0), 0.0, 0.0, 0.96, 0.46)
+	var disc: MeshInstance3D = null
+	if _furrow_pool.size() < FURROW_POOL_SIZE:
+		disc = MeshInstance3D.new()
+		disc.mesh = _furrow_mesh
+		disc.material_override = _furrow_mat
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		container.add_child(disc)
+		_furrow_pool.append(disc)
+	else:
+		disc = _furrow_pool[_furrow_idx % FURROW_POOL_SIZE]
+		_furrow_idx = (_furrow_idx + 1) % FURROW_POOL_SIZE
+	if disc != null and is_instance_valid(disc):
+		var scale_w: float = clampf(0.85 + (get_total_mass() - 10.0) * 0.03 + _momentum * 0.35, 0.85, 1.65)
+		disc.scale = Vector3(scale_w, 1.0, scale_w)
+		disc.global_position = Vector3(global_position.x, ground_y + 0.03, global_position.z)
+
+
 func _apply_arena_boundary(delta: float, input_vec: Vector2, is_dashing: bool) -> void:
 	_boundary_thud_cd = maxf(_boundary_thud_cd - delta, 0.0)
-	if global_position.x > -ARENA_BOUND and global_position.x < ARENA_BOUND and global_position.z > -ARENA_BOUND and global_position.z < ARENA_BOUND:
+	var world_bound: float = _get_world_bound()
+	if global_position.x > -world_bound and global_position.x < world_bound and global_position.z > -world_bound and global_position.z < world_bound:
 		return
 
-	var res_x: Vector4 = _resolve_boundary_axis(global_position.x, velocity.x, _dash_vel.x, input_vec.x, ARENA_BOUND, is_dashing)
-	var res_z: Vector4 = _resolve_boundary_axis(global_position.z, velocity.z, _dash_vel.z, input_vec.y, ARENA_BOUND, is_dashing)
+	var res_x: Vector4 = _resolve_boundary_axis(global_position.x, velocity.x, _dash_vel.x, input_vec.x, world_bound, is_dashing)
+	var res_z: Vector4 = _resolve_boundary_axis(global_position.z, velocity.z, _dash_vel.z, input_vec.y, world_bound, is_dashing)
 
 	global_position.x = res_x.x
 	global_position.z = res_z.x
@@ -509,6 +656,7 @@ func _process_core_ramming() -> void:
 	var speed: float = Vector2(velocity.x, velocity.z).length()
 	if speed < 2.2:
 		return
+	var momentum_mult: float = get_momentum_damage_mult()
 	for body: Node3D in ram_area.get_overlapping_bodies():
 		if body.is_in_group("enemies") and body.has_method("take_damage"):
 			var id: int = body.get_instance_id()
@@ -516,14 +664,14 @@ func _process_core_ramming() -> void:
 				continue
 			_ram_cooldowns[id] = CORE_RAM_COOLDOWN
 			var kb_dir: Vector3 = Vector3(body.global_position.x - global_position.x, 0.0, body.global_position.z - global_position.z).normalized()
-			body.call("take_damage", CORE_RAM_DAMAGE, kb_dir * 7.5, false)
+			body.call("take_damage", CORE_RAM_DAMAGE * momentum_mult, kb_dir * (7.5 * momentum_mult), false)
 			_play_core_squash(0.75)
-		elif body.is_in_group("destructible_camps") and body.has_method("take_damage"):
+		elif (body.is_in_group("destructible_camps") or body.is_in_group("world_pois")) and body.has_method("take_damage"):
 			var camp_id: int = body.get_instance_id()
 			if _ram_cooldowns.has(camp_id):
 				continue
 			_ram_cooldowns[camp_id] = CORE_RAM_COOLDOWN
-			body.call("take_damage", CORE_RAM_DAMAGE * 1.4)
+			body.call("take_damage", CORE_RAM_DAMAGE * 1.4 * momentum_mult)
 			_play_core_squash(0.85)
 
 
@@ -611,11 +759,29 @@ func _emit_stats() -> void:
 	)
 
 
+func _on_destruction_enemy_killed(_enemy: Node3D, _data: Resource, _pos: Vector3) -> void:
+	register_destruction_credit(1)
+
+
+func _on_destruction_camp_destroyed(_pos: Vector3) -> void:
+	register_destruction_credit(2)
+
+
 func _exit_tree() -> void:
 	SoundManager.set_magnet_hum_active(false)
+	for disc: MeshInstance3D in _furrow_pool:
+		if is_instance_valid(disc):
+			disc.queue_free()
+	_furrow_pool.clear()
+	_furrow_mesh = null
+	_furrow_mat = null
 	if EventBus.upgrade_selected.is_connected(_on_upgrade_selected):
 		EventBus.upgrade_selected.disconnect(_on_upgrade_selected)
 	if EventBus.part_attached.is_connected(_on_parts_changed):
 		EventBus.part_attached.disconnect(_on_parts_changed)
 	if EventBus.part_detached.is_connected(_on_parts_changed):
 		EventBus.part_detached.disconnect(_on_parts_changed)
+	if EventBus.enemy_killed.is_connected(_on_destruction_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_destruction_enemy_killed)
+	if EventBus.camp_destroyed.is_connected(_on_destruction_camp_destroyed):
+		EventBus.camp_destroyed.disconnect(_on_destruction_camp_destroyed)

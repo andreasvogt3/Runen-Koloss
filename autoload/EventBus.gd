@@ -36,3 +36,12 @@ signal boss_spawned(boss_name: String, boss_title: String, max_hp: float, phase_
 signal boss_hp_changed(current_hp: float, max_hp: float, phase: int, phase_count: int)
 signal boss_defeated(boss_name: String)
 signal mission_completed(mission_id: int, mission_title: String, reward_text: String)
+
+# Overhaul: POIs, Schwung, Verwuestungs-Combo & Welt-Events
+signal poi_registered(poi_id: int, poi_type: int, title: String, world_pos: Vector3)
+signal poi_updated(poi_id: int, world_pos: Vector3, active: bool)
+signal poi_completed(poi_id: int, poi_type: int, title: String, reward_text: String)
+signal combo_updated(combo_count: int, multiplier: float, timer_ratio: float)
+signal momentum_updated(momentum_ratio: float, is_overdrive: bool)
+signal world_event_toast(title: String, subtitle: String, accent_color: Color)
+signal stronghold_progress_changed(destroyed: int, total: int)

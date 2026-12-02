@@ -3,11 +3,13 @@ extends CharacterBody3D
 
 ## Mittelalterlicher Gegner (Fussknecht, Bogenschuetze, Lanzenreiter, Belagerungskatapult).
 
-const ARENA_BOUND: float = 29.2
+const FALLBACK_WORLD_BOUND: float = 138.0
 const BURN_DURATION: float = 4.0
 const BURN_DPS: float = 7.5
 const KNOCKBACK_DECAY: float = 11.0
 const PART_DROP_CHANCE: float = 0.30
+const ELITE_PART_DROP_CHANCE: float = 0.85
+const GARRISON_AGGRO_RADIUS: float = 34.0
 const LANCER_TELEGRAPH_TIME: float = 0.42
 const LANCER_CHARGE_TIME: float = 0.65
 const LANCER_CHARGE_TRIGGER_DIST: float = 8.5
@@ -47,6 +49,14 @@ var _lancer_state: int = 0
 var _lancer_timer: float = 0.0
 var _lancer_dir: Vector3 = Vector3.FORWARD
 
+var _is_garrison: bool = false
+var _garrison_anchor: Vector3 = Vector3.ZERO
+var _patrol_radius: float = 12.0
+var _is_aggro: bool = true
+var _is_elite: bool = false
+var _patrol_target: Vector3 = Vector3.ZERO
+var _patrol_wait: float = 0.0
+
 var _hp_bar_root: Node3D = null
 var _hp_fill_mesh: MeshInstance3D = null
 var _hp_fill_mat: StandardMaterial3D = null
@@ -56,9 +66,25 @@ var _fire_particles: CPUParticles3D = null
 func configure(data: EnemyData, hp_scale: float = 1.0, dmg_scale: float = 1.0) -> void:
 	enemy_data = data
 	damage_mult = dmg_scale
+	_is_garrison = false
+	_is_aggro = true
 	if enemy_data != null:
 		max_hp_scaled = enemy_data.max_hp * hp_scale
 		current_hp = max_hp_scaled
+
+
+func configure_garrison(anchor: Vector3, patrol_radius: float = 12.0, is_elite: bool = false) -> void:
+	_is_garrison = true
+	_garrison_anchor = anchor
+	_patrol_radius = maxf(patrol_radius, 4.0)
+	_is_aggro = false
+	_is_elite = is_elite
+	_patrol_target = anchor
+	_patrol_wait = randf_range(0.4, 2.0)
+	if is_elite and enemy_data != null:
+		max_hp_scaled *= 2.1
+		current_hp = max_hp_scaled
+		damage_mult *= 1.35
 
 
 func _ready() -> void:
@@ -68,14 +94,33 @@ func _ready() -> void:
 			max_hp_scaled = enemy_data.max_hp
 			current_hp = max_hp_scaled
 		VisualBuilder.build_enemy_visual(visual_root, enemy_data)
+		if _is_elite:
+			_apply_elite_visual()
 		var cyl: CylinderShape3D = CylinderShape3D.new()
-		cyl.radius = enemy_data.collision_radius
-		cyl.height = 1.6
+		cyl.radius = enemy_data.collision_radius * (1.25 if _is_elite else 1.0)
+		cyl.height = 1.8 if _is_elite else 1.6
 		collision_shape.shape = cyl
 		_attack_timer = randf_range(0.2, 0.7)
 
 	_build_hp_bar()
 	_build_fire_particles()
+
+
+func _apply_elite_visual() -> void:
+	if visual_root == null or not is_instance_valid(visual_root):
+		return
+	visual_root.scale = Vector3(1.25, 1.25, 1.25)
+	var crest: MeshInstance3D = MeshInstance3D.new()
+	var crown: CylinderMesh = CylinderMesh.new()
+	crown.top_radius = 0.24
+	crown.bottom_radius = 0.34
+	crown.height = 0.20
+	crown.radial_segments = 6
+	crest.mesh = crown
+	crest.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	crest.position = Vector3(0.0, 1.48, 0.0)
+	crest.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual_root.add_child(crest)
 
 
 func _build_hp_bar() -> void:
@@ -138,6 +183,22 @@ func _physics_process(delta: float) -> void:
 	var dist_to_core: float = to_core.length()
 	var dir_to_core: Vector3 = to_core.normalized() if dist_to_core > 0.01 else Vector3.FORWARD
 
+	if _is_garrison and not _is_aggro:
+		if dist_to_core <= GARRISON_AGGRO_RADIUS:
+			_is_aggro = true
+		else:
+			var patrol_vel: Vector3 = _update_garrison_patrol(delta)
+			_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, minf(delta * KNOCKBACK_DECAY, 1.0))
+			velocity = Vector3(patrol_vel.x + _knockback_vel.x, 0.0, patrol_vel.z + _knockback_vel.z)
+			move_and_slide()
+			var pbound: float = _get_world_bound()
+			global_position.x = clampf(global_position.x, -pbound, pbound)
+			global_position.z = clampf(global_position.z, -pbound, pbound)
+			global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
+			if patrol_vel.length_squared() > 0.02:
+				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(patrol_vel.x, patrol_vel.z), minf(delta * 6.0, 1.0))
+			return
+
 	var move_vel: Vector3 = Vector3.ZERO
 
 	if enemy_data.enemy_type == EnemyData.EnemyType.LANCER:
@@ -152,14 +213,37 @@ func _physics_process(delta: float) -> void:
 	velocity = Vector3(move_vel.x * impale_scale + _knockback_vel.x, 0.0, move_vel.z * impale_scale + _knockback_vel.z)
 	move_and_slide()
 
-	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
-	global_position.z = clampf(global_position.z, -ARENA_BOUND, ARENA_BOUND)
+	var world_bound: float = _get_world_bound()
+	global_position.x = clampf(global_position.x, -world_bound, world_bound)
+	global_position.z = clampf(global_position.z, -world_bound, world_bound)
 	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
 
 	var look_dir: Vector3 = _lancer_dir if (_lancer_state == 2) else dir_to_core
 	if look_dir.length_squared() > 0.01:
 		var target_yaw: float = atan2(look_dir.x, look_dir.z)
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, minf(delta * 10.0, 1.0))
+
+
+func _get_world_bound() -> float:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return FALLBACK_WORLD_BOUND
+	return MedievalLevelBuilder.get_world_bound(tree)
+
+
+func _update_garrison_patrol(delta: float) -> Vector3:
+	if _patrol_wait > 0.0:
+		_patrol_wait -= delta
+		if _patrol_wait <= 0.0:
+			var ang: float = randf() * TAU
+			var dist: float = randf_range(3.0, _patrol_radius)
+			_patrol_target = _garrison_anchor + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+		return Vector3.ZERO
+	var to_target: Vector3 = Vector3(_patrol_target.x - global_position.x, 0.0, _patrol_target.z - global_position.z)
+	if to_target.length() <= 1.2:
+		_patrol_wait = randf_range(1.2, 2.8)
+		return Vector3.ZERO
+	return to_target.normalized() * (enemy_data.move_speed * 0.48)
 
 
 func _update_melee_ai(dist_to_core: float, dir_to_core: Vector3, core: Node3D) -> Vector3:
@@ -297,6 +381,7 @@ func apply_impale(duration: float) -> void:
 func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO, is_fire: bool = false) -> void:
 	if _is_dead:
 		return
+	_is_aggro = true
 	current_hp -= amount
 	var resist: float = enemy_data.knockback_resistance if enemy_data != null else 0.0
 	_knockback_vel += Vector3(knockback.x, 0.0, knockback.z) * (1.0 - resist)
@@ -335,9 +420,12 @@ func _die() -> void:
 	VisualBuilder.spawn_burst_particles(get_tree().current_scene, death_pos, col, 14, 7.0, 0.2)
 
 	var xp_amt: int = enemy_data.xp_value if enemy_data != null else 8
+	if _is_elite:
+		xp_amt *= 3
 	EventBus.spawn_rune_shard.emit(death_pos, xp_amt)
 
-	if randf() <= PART_DROP_CHANCE:
+	var drop_chance: float = ELITE_PART_DROP_CHANCE if _is_elite else PART_DROP_CHANCE
+	if randf() <= drop_chance:
 		var chosen_path: String = DROP_PART_PATHS[randi() % DROP_PART_PATHS.size()]
 		var part_res: PartData = load(chosen_path) as PartData
 		if part_res != null:
