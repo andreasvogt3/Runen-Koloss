@@ -41,6 +41,9 @@ const CAMERA_BOB_SPEED: float = 0.42
 var _diorama_time: float = 0.0
 var _is_exiting: bool = false
 var _is_transitioning: bool = false
+var _fade_curtain: ColorRect = null
+var _fade_tween: Tween = null
+var _menu_grass_mat: ShaderMaterial = null
 
 
 func _ready() -> void:
@@ -53,6 +56,8 @@ func _ready() -> void:
 		VisualBuilder.apply_lighting_preset(world_env, sun_light, VisualBuilder.LightingPreset.GOLDEN_HOUR)
 	_build_3d_diorama()
 	_style_panels()
+	_style_menu_buttons()
+	_build_fade_curtain()
 
 	if is_instance_valid(mission_panel):
 		mission_panel.visible = false
@@ -81,6 +86,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_is_exiting = true
+	if _fade_tween != null and is_instance_valid(_fade_tween):
+		_fade_tween.kill()
+	_menu_grass_mat = null
 
 
 func _process(delta: float) -> void:
@@ -166,6 +174,92 @@ func _build_3d_diorama() -> void:
 	add_child(mill_r)
 	VisualBuilder.build_windmill(mill_r)
 
+	_build_diorama_meadow_and_banners()
+
+
+func _build_diorama_meadow_and_banners() -> void:
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var crimson_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
+	var blue_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BANNER_BLUE)
+	for px: float in [-3.8, 3.8]:
+		var pillar_holder: Node3D = Node3D.new()
+		pillar_holder.position = Vector3(px, 0.0, -4.6)
+		add_child(pillar_holder)
+		var pillar_mesh: MeshInstance3D = MeshInstance3D.new()
+		var pbox: BoxMesh = BoxMesh.new()
+		pbox.size = Vector3(0.9, 3.6, 0.9)
+		pillar_mesh.mesh = pbox
+		pillar_mesh.material_override = stone_mat
+		pillar_mesh.position = Vector3(0.0, 1.8, 0.0)
+		pillar_holder.add_child(pillar_mesh)
+		VisualBuilder._add_pennant_flag(pillar_holder, Vector3(0.0, 3.6, 0.0), 1.6, crimson_mat if px < 0.0 else blue_mat, -1.0 if px < 0.0 else 1.0)
+
+	var grass_sh: Resource = load("res://shaders/stylized_grass.gdshader")
+	if is_instance_valid(grass_sh) and grass_sh is Shader:
+		_menu_grass_mat = ShaderMaterial.new()
+		_menu_grass_mat.shader = grass_sh as Shader
+		_menu_grass_mat.set_shader_parameter("base_color", Vector3(0.18, 0.34, 0.14))
+		_menu_grass_mat.set_shader_parameter("tip_color", Vector3(0.46, 0.64, 0.25))
+		_menu_grass_mat.set_shader_parameter("wind_strength", 0.26)
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for b: int in range(3):
+			var ang: float = float(b) * (PI / 3.0)
+			var c: float = cos(ang) * 0.10
+			var s: float = sin(ang) * 0.10
+			st.set_color(Color.WHITE); st.add_vertex(Vector3(-c, 0.0, -s))
+			st.set_color(Color.WHITE); st.add_vertex(Vector3(c, 0.0, s))
+			st.set_color(Color.WHITE); st.add_vertex(Vector3(0.0, 0.72, 0.0))
+		st.generate_normals()
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = st.commit()
+		mm.instance_count = 360
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 2026
+		for i: int in range(360):
+			var r: float = rng.randf_range(4.2, 16.5)
+			var a: float = rng.randf_range(0.0, TAU)
+			var t: Transform3D = Transform3D.IDENTITY.rotated(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * rng.randf_range(0.75, 1.35))
+			t.origin = Vector3(cos(a) * r, -0.10, sin(a) * r)
+			mm.set_instance_transform(i, t)
+		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _menu_grass_mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
+
+func _style_menu_buttons() -> void:
+	var gold_accent: Color = Color(0.878, 0.682, 0.235, 0.92)
+	var steel_accent: Color = Color(0.38, 0.74, 0.96, 0.92)
+	var muted_accent: Color = Color(0.54, 0.58, 0.64, 0.80)
+	_apply_btn_theme(start_current_btn, gold_accent)
+	_apply_btn_theme(campaign_btn, steel_accent)
+	_apply_btn_theme(quit_btn, muted_accent)
+	_apply_btn_theme(back_btn, muted_accent)
+
+
+func _apply_btn_theme(btn: Button, accent: Color) -> void:
+	if not is_instance_valid(btn):
+		return
+	btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.14, 0.16, 0.20, 0.95), Color(accent.r, accent.g, accent.b, 0.78), 7, 14, 8))
+	btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.20, 0.23, 0.28, 0.98), accent, 7, 14, 8))
+	btn.add_theme_stylebox_override("pressed", _make_panel_style(Color(0.09, 0.11, 0.14, 0.98), accent, 7, 14, 8))
+	btn.add_theme_color_override("font_color", Color(0.96, 0.95, 0.90, 1.0))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.68, 1.0))
+
+
+func _build_fade_curtain() -> void:
+	var ui_layer: CanvasLayer = $UI as CanvasLayer
+	if not is_instance_valid(ui_layer):
+		return
+	_fade_curtain = ColorRect.new()
+	_fade_curtain.color = Color(0.03, 0.035, 0.045, 0.0)
+	_fade_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(_fade_curtain)
+
 
 func _style_panels() -> void:
 	var sb: StyleBoxFlat = _make_panel_style(Color(0.09, 0.105, 0.125, 0.90), Color(0.878, 0.682, 0.235, 0.85), 10, 20, 18)
@@ -182,11 +276,14 @@ func _make_panel_style(bg: Color, border: Color, corner_radius: int = 10, margin
 	sb.border_width_left = 2
 	sb.border_width_top = 2
 	sb.border_width_right = 2
-	sb.border_width_bottom = 2
+	sb.border_width_bottom = 3
 	sb.corner_radius_top_left = corner_radius
 	sb.corner_radius_top_right = corner_radius
 	sb.corner_radius_bottom_left = corner_radius
 	sb.corner_radius_bottom_right = corner_radius
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 2.0)
 	sb.content_margin_left = margin_h
 	sb.content_margin_right = margin_h
 	sb.content_margin_top = margin_v
@@ -292,6 +389,7 @@ func _create_mission_card(m: MissionData) -> PanelContainer:
 	btn.custom_minimum_size = Vector2(0.0, 34.0)
 	btn.text = "Mission %d starten" % m.mission_id if unlocked else "Gesperrt (Mission %d noetig)" % maxi(m.mission_id - 1, 1)
 	btn.disabled = not unlocked
+	_apply_btn_theme(btn, accent_col)
 	btn.pressed.connect(_on_mission_card_pressed.bind(m.mission_id))
 	vbox.add_child(btn)
 
@@ -321,9 +419,20 @@ func _launch_mission(mission_id: int) -> void:
 	_play_ui_click()
 	if is_instance_valid(MissionManager):
 		MissionManager.select_mission(mission_id)
-	var tree: SceneTree = get_tree()
-	if is_instance_valid(tree):
-		tree.change_scene_to_file(ARENA_SCENE_PATH)
+	if is_instance_valid(_fade_curtain) and DisplayServer.get_name() != "headless":
+		if _fade_tween != null and is_instance_valid(_fade_tween):
+			_fade_tween.kill()
+		_fade_tween = create_tween()
+		_fade_tween.tween_property(_fade_curtain, "color:a", 1.0, 0.22)
+		_fade_tween.tween_callback(func() -> void:
+			var tree: SceneTree = get_tree()
+			if is_instance_valid(tree):
+				tree.change_scene_to_file(ARENA_SCENE_PATH)
+		)
+	else:
+		var tree: SceneTree = get_tree()
+		if is_instance_valid(tree):
+			tree.change_scene_to_file(ARENA_SCENE_PATH)
 
 
 func _on_mission_card_pressed(mission_id: int) -> void:

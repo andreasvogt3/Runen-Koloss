@@ -5,7 +5,8 @@ extends CanvasLayer
 ## Upgrade-Hotkeys [1]/[2]/[3] sowie polierten Pause-, Sieg- und Game-Over-Overlays.
 
 const MAIN_MENU_PATH: String = "res://ui/MainMenu.tscn"
-const MISSION_1_ONBOARDING_TEXT: String = "WASD: Rollen | RMB: Magnet | Leertaste Tippen: Salve+Dash | Leertaste Halten: 360°-Nova"
+const MINIMAP_SCRIPT_PATH: String = "res://ui/MinimapWidget.gd"
+const MISSION_1_ONBOARDING_TEXT: String = "WASD: Rollen | RMB: Magnet | Leertaste Tippen: Salve+Dash | Halten: 360°-Nova | Erobere Festungen & Schreine!"
 
 const UPGRADE_PATHS: Array[String] = [
 	"res://systems/upgrades/upgrade_magnet.tres",
@@ -29,8 +30,13 @@ const UPGRADE_PATHS: Array[String] = [
 @onready var hp_bar: ProgressBar = $RootControl/TopLeftPanel/VBox/HPBar
 @onready var parts_label: Label = $RootControl/TopLeftPanel/VBox/PartsLabel
 @onready var mass_speed_label: Label = $RootControl/TopLeftPanel/VBox/MassSpeedLabel
+@onready var momentum_label: Label = $RootControl/TopLeftPanel/VBox/MomentumLabel
+@onready var momentum_bar: ProgressBar = $RootControl/TopLeftPanel/VBox/MomentumBar
 @onready var shrapnel_label: Label = $RootControl/TopLeftPanel/VBox/ShrapnelLabel
 @onready var shrapnel_bar: ProgressBar = $RootControl/TopLeftPanel/VBox/ShrapnelBar
+@onready var combo_panel: PanelContainer = $RootControl/ComboPanel
+@onready var combo_label: Label = $RootControl/ComboPanel/VBox/ComboLabel
+@onready var combo_bar: ProgressBar = $RootControl/ComboPanel/VBox/ComboBar
 
 @onready var wave_label: Label = $RootControl/TopCenterPanel/VBox/WaveLabel
 @onready var enemies_label: Label = $RootControl/TopCenterPanel/VBox/EnemiesLabel
@@ -42,7 +48,13 @@ const UPGRADE_PATHS: Array[String] = [
 @onready var boss_phase_markers: Control = $RootControl/BossPanel/VBox/BossHPBar/PhaseMarkers
 
 @onready var shards_label: Label = $RootControl/TopRightPanel/VBox/ShardsLabel
+@onready var strongholds_label: Label = $RootControl/TopRightPanel/VBox/StrongholdsLabel
 @onready var synergies_label: Label = $RootControl/TopRightPanel/VBox/SynergiesLabel
+@onready var minimap_panel: PanelContainer = $RootControl/MinimapPanel
+@onready var minimap_holder: CenterContainer = $RootControl/MinimapPanel/MinimapHolder
+@onready var world_event_banner: PanelContainer = $RootControl/WorldEventBanner
+@onready var event_title_label: Label = $RootControl/WorldEventBanner/VBox/EventTitleLabel
+@onready var event_sub_label: Label = $RootControl/WorldEventBanner/VBox/EventSubLabel
 
 @onready var upgrade_overlay: ColorRect = $RootControl/UpgradeOverlay
 @onready var upgrade_panel: PanelContainer = $RootControl/UpgradeOverlay/Center/Panel
@@ -76,6 +88,8 @@ var _upgrade_pool: Array[UpgradeData] = []
 var _current_offered_upgrades: Array[UpgradeData] = []
 var _toast_tween: Tween = null
 var _onboarding_tween: Tween = null
+var _event_tween: Tween = null
+var _minimap_widget: Control = null
 var _temp_armor: float = 0.0
 var _total_shards: int = 0
 var _boss_phase_count: int = 0
@@ -101,6 +115,7 @@ func _ready() -> void:
 
 	_apply_medieval_styles()
 	_apply_overlay_button_styles()
+	_mount_minimap_widget()
 
 	volume_slider.value = SoundManager.master_volume
 	_update_volume_label(SoundManager.master_volume)
@@ -126,6 +141,10 @@ func _ready() -> void:
 	EventBus.boss_defeated.connect(_on_boss_defeated)
 	EventBus.mission_completed.connect(_on_mission_completed)
 	EventBus.game_over.connect(_on_game_over)
+	EventBus.combo_updated.connect(_on_combo_updated)
+	EventBus.momentum_updated.connect(_on_momentum_updated)
+	EventBus.world_event_toast.connect(_on_world_event_toast)
+	EventBus.stronghold_progress_changed.connect(_on_stronghold_progress_changed)
 
 	resume_button.pressed.connect(_toggle_pause)
 	volume_slider.value_changed.connect(_on_volume_changed)
@@ -200,6 +219,9 @@ func _apply_medieval_styles() -> void:
 	stats_panel.add_theme_stylebox_override("panel", panel_style)
 	wave_panel.add_theme_stylebox_override("panel", panel_style)
 	synergy_panel.add_theme_stylebox_override("panel", panel_style)
+	combo_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.14, 0.10, 0.07, 0.90), Color(1.0, 0.78, 0.26, 0.88)))
+	minimap_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.07, 0.09, 0.84), Color(0.878, 0.682, 0.235, 0.85)))
+	world_event_banner.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.10, 0.13, 0.94), Color(1.0, 0.84, 0.34, 0.92)))
 	boss_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.16, 0.08, 0.09, 0.92), Color(0.88, 0.28, 0.25, 0.9)))
 	onboarding_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.10, 0.12, 0.15, 0.92), Color(0.95, 0.76, 0.30, 0.9)))
 	controls_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.1, 0.12, 0.78), Color(0.45, 0.5, 0.55, 0.55)))
@@ -214,10 +236,30 @@ func _apply_medieval_styles() -> void:
 	hp_bar.add_theme_stylebox_override("background", bar_bg)
 	boss_hp_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.10, 0.04, 0.05, 0.95)))
 	shrapnel_bar.add_theme_stylebox_override("background", bar_bg)
+	momentum_bar.add_theme_stylebox_override("background", bar_bg)
+	combo_bar.add_theme_stylebox_override("background", bar_bg)
 
 	hp_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.76, 0.24, 0.24, 1.0)))
 	boss_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.88, 0.22, 0.20, 1.0)))
 	shrapnel_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.22, 0.714, 1.0, 1.0)))
+	momentum_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.98, 0.68, 0.22, 1.0)))
+	combo_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(1.0, 0.85, 0.28, 1.0)))
+
+
+func _mount_minimap_widget() -> void:
+	if minimap_holder == null or not is_instance_valid(minimap_holder):
+		return
+	var script_res: Resource = load(MINIMAP_SCRIPT_PATH)
+	if not is_instance_valid(script_res) or not (script_res is Script):
+		return
+	var ctrl: Control = (script_res as Script).new() as Control
+	if ctrl != null:
+		minimap_holder.add_child(ctrl)
+		_minimap_widget = ctrl
+
+
+func get_minimap_widget() -> Control:
+	return _minimap_widget
 
 
 func _apply_overlay_button_styles() -> void:
@@ -292,11 +334,14 @@ func _make_panel_style(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.border_width_left = 2
 	sb.border_width_top = 2
 	sb.border_width_right = 2
-	sb.border_width_bottom = 2
-	sb.corner_radius_top_left = 8
-	sb.corner_radius_top_right = 8
-	sb.corner_radius_bottom_left = 8
-	sb.corner_radius_bottom_right = 8
+	sb.border_width_bottom = 3
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_top_right = 6
+	sb.corner_radius_bottom_left = 6
+	sb.corner_radius_bottom_right = 6
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 2.0)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 10
@@ -364,6 +409,48 @@ func _on_enemy_count_changed(remaining: int) -> void:
 func _on_xp_gained(_amount: int, total_shards: int) -> void:
 	_total_shards = total_shards
 	shards_label.text = "Runen-Splitter: %d" % total_shards
+
+
+func _on_stronghold_progress_changed(destroyed: int, total: int) -> void:
+	if total <= 0:
+		strongholds_label.text = "Festungen: keine"
+	else:
+		strongholds_label.text = "Festungen: %d / %d geschleift" % [destroyed, total]
+
+
+func _on_momentum_updated(momentum_ratio: float, is_overdrive: bool) -> void:
+	var pct: int = int(round(clampf(momentum_ratio, 0.0, 1.0) * 100.0))
+	var mult: float = 1.0 + clampf(momentum_ratio, 0.0, 1.0) * 1.2
+	momentum_bar.value = float(pct)
+	var suffix: String = "  [SCHREIN OVERDRIVE!]" if is_overdrive else ""
+	momentum_label.text = "Schwung: %d%%  (%.1fx Wucht)%s" % [pct, mult, suffix]
+
+
+func _on_combo_updated(combo_count: int, multiplier: float, timer_ratio: float) -> void:
+	if combo_count <= 1:
+		combo_panel.visible = false
+		return
+	combo_panel.visible = true
+	combo_label.text = "VERWUESTUNG: %dx  (%.1fx Splitter)" % [combo_count, multiplier]
+	combo_bar.value = clampf(timer_ratio, 0.0, 1.0) * 100.0
+
+
+func _on_world_event_toast(title: String, subtitle: String, accent_color: Color) -> void:
+	event_title_label.text = title
+	event_title_label.add_theme_color_override("font_color", accent_color)
+	event_sub_label.text = subtitle
+	world_event_banner.visible = true
+	world_event_banner.modulate.a = 0.0
+	if _event_tween != null and _event_tween.is_running():
+		_event_tween.kill()
+	_event_tween = create_tween()
+	_event_tween.tween_property(world_event_banner, "modulate:a", 1.0, 0.22)
+	_event_tween.tween_interval(3.0)
+	_event_tween.tween_property(world_event_banner, "modulate:a", 0.0, 0.55)
+	_event_tween.tween_callback(func() -> void:
+		if is_instance_valid(world_event_banner):
+			world_event_banner.visible = false
+	)
 
 
 func _on_synergies_updated(
@@ -634,6 +721,8 @@ func _exit_tree() -> void:
 		_toast_tween.kill()
 	if _onboarding_tween != null and _onboarding_tween.is_running():
 		_onboarding_tween.kill()
+	if _event_tween != null and _event_tween.is_running():
+		_event_tween.kill()
 	_reset_tree_state()
 	if EventBus.core_stats_changed.is_connected(_on_core_stats_changed):
 		EventBus.core_stats_changed.disconnect(_on_core_stats_changed)
@@ -663,3 +752,11 @@ func _exit_tree() -> void:
 		EventBus.mission_completed.disconnect(_on_mission_completed)
 	if EventBus.game_over.is_connected(_on_game_over):
 		EventBus.game_over.disconnect(_on_game_over)
+	if EventBus.combo_updated.is_connected(_on_combo_updated):
+		EventBus.combo_updated.disconnect(_on_combo_updated)
+	if EventBus.momentum_updated.is_connected(_on_momentum_updated):
+		EventBus.momentum_updated.disconnect(_on_momentum_updated)
+	if EventBus.world_event_toast.is_connected(_on_world_event_toast):
+		EventBus.world_event_toast.disconnect(_on_world_event_toast)
+	if EventBus.stronghold_progress_changed.is_connected(_on_stronghold_progress_changed):
+		EventBus.stronghold_progress_changed.disconnect(_on_stronghold_progress_changed)
