@@ -32,3 +32,8 @@
 | 28/50 | Boss 3 (Brueckenwaechter) Schildbruch & Funken | `boss_03.tres` + `BossController.gd`: Frontschild-Abpraller (15% Dmg) + Schrapnell-Schildbruch (3.2s Stun, 1.3x Crit) | `bosses=10`, `stuck=2`, `log_err=0` | PASS |
 | 29/50 | Boss 4 (Waldsaege) Saege-Blockade an Stein | `boss_04.tres` + `BossController.gd`: Steintreffer klemmt Saege ein (2.0s Stun + Selbstschaden) & Phase-2 Wirbel-Salve | `bosses=10`, `log_err=0` | PASS |
 | 30/50 | Boss 5 (Granit-Brecher) Sprung-Telegraph & Sterne | `boss_05.tres` + `BossController.gd`: Skaliertes 5.2m Lande-Telegraph, Fels-Eruption & rotierende Betaeubungs-Sterne | `bosses=10`, `step_ms=0.104`, `log_err=0` | PASS |
+| 31/50 | Boss 6 (Glockenturm) Strahl- & Beschwoerungs-Telegraph | `boss_06.tres` + `BossController.gd`: 0.95s Strahl-Vorlaufbahn, Gold-Ringe vor Verstaerkung & Post-Channel-Pause | `bosses=10`, `log_err=0` | PASS |
+| 32/50 | Boss 7 (Eiserner Zug) Pod-Schaden & Kern-Freilegung | `boss_07.tres` + `BossController.gd`: Verkohlende Pods, Explosions-Stun & 1.45x verwundbarer Kern | `bosses=10`, `log_err=0` | PASS |
+| 33/50 | Boss 8 (Feuer-Tribok) Abstands-Salven & Nachladen | `boss_08.tres` + `BossController.gd`: Gespreizte Laufzeit-Telegraphen (7.6m Korridore) & 1.35s Reload-Fenster | `bosses=10`, `log_err=0` | PASS |
+| 34/50 | Boss 9 (Zwillings-Tuerme) Puls-Band & Wut-Eskalation | `boss_09.tres` + `BossController.gd`: Kombiniertes HP-Tracking, Gold-Tether-Puls & 1.72x Enrage bei Partner-Tod | `bosses=10`, `log_err=0` | PASS |
+| 35/50 | Boss 10 (Runen-Titan) 3-Phasen-Choreographie | `boss_10.tres` + `BossController.gd`: Orbit-Slam, Runen-Salven, Phase-3 Enrage-Sprung & Stun-Abbruch | `bosses=10`, `step_ms=0.180`, `log_err=0` | PASS |

@@ -10,7 +10,15 @@ enum TelegraphAction {
 	PYRO_VOLLEY,
 	SHIELD_SLAM,
 	SAW_WHIRL,
-	GRANITE_SLAM
+	GRANITE_SLAM,
+	BELL_BEAM_WINDUP,
+	BELL_SUMMON,
+	TRAIN_VOLLEY,
+	TREBUCHET_BARRAGE,
+	TWIN_BARRAGE,
+	TITAN_ORBIT_SLAM,
+	TITAN_RUNE_BURST,
+	TITAN_RUNE_VOLLEY
 }
 
 const ARENA_BOUND: float = 27.5
@@ -75,6 +83,58 @@ const GRANITE_SLAM_RADIUS: float = 6.2
 const GRANITE_SLAM_WINDUP: float = 0.90
 const GRANITE_RECOVERY_DUR: float = 0.95
 
+const BELL_BEAM_WINDUP_DUR: float = 0.95
+const BELL_BEAM_ACTIVE_DUR_P1: float = 2.60
+const BELL_BEAM_ACTIVE_DUR_P2: float = 3.10
+const BELL_BEAM_RANGE: float = 8.8
+const BELL_BEAM_WIDTH: float = 1.75
+const BELL_BEAM_TICK_INTERVAL: float = 0.35
+const BELL_BEAM_IDLE_SCALE_X: float = 0.16
+const BELL_SUMMON_WINDUP_DUR: float = 0.95
+const BELL_SUMMON_RADIUS: float = 4.2
+const BELL_SPAWN_RING_RADIUS: float = 1.25
+const BELL_RECOVERY_DUR: float = 0.90
+
+const IRON_POD_MAX_HP: float = 150.0
+const IRON_POD_BREAK_BOSS_DMG: float = 180.0
+const IRON_POD_BREAK_STUN: float = 2.60
+const IRON_CORE_EXPOSED_DUR: float = 4.20
+const IRON_CORE_VULN_MULT: float = 1.45
+const IRON_VOLLEY_WINDUP_DUR: float = 0.65
+const IRON_CHARGE_DIST: float = 11.0
+const IRON_CHARGE_DUR: float = 0.70
+const IRON_CHARGE_WINDUP: float = 0.80
+const IRON_RECOVERY_DUR: float = 0.75
+
+const TREBUCHET_WINDUP_DUR: float = 0.85
+const TREBUCHET_AOE_RADIUS: float = 3.0
+const TREBUCHET_BARREL_SPEED: float = 12.5
+const TREBUCHET_BARREL_ARC: float = 8.2
+const TREBUCHET_MIN_SPACING: float = 7.6
+const TREBUCHET_RECOVERY_DUR: float = 1.35
+
+const TWIN_BARRAGE_WINDUP_DUR: float = 0.75
+const TWIN_AOE_RADIUS: float = 3.1
+const TWIN_BARREL_SPEED: float = 12.0
+const TWIN_CHARGE_DIST: float = 8.5
+const TWIN_CHARGE_DUR: float = 0.65
+const TWIN_CHARGE_WINDUP: float = 0.85
+const TWIN_RECOVERY_DUR: float = 0.85
+const TWIN_ENRAGE_SPEED_MULT: float = 1.72
+const TWIN_ENRAGE_CD_SCALE: float = 0.58
+
+const TITAN_ORBIT_SLAM_WINDUP: float = 0.85
+const TITAN_ORBIT_SLAM_RADIUS_P1: float = 6.2
+const TITAN_ORBIT_SLAM_RADIUS_P2: float = 6.8
+const TITAN_ORBIT_SLAM_RADIUS_P3: float = 7.2
+const TITAN_RUNE_BURST_WINDUP: float = 0.80
+const TITAN_RUNE_VOLLEY_WINDUP: float = 0.80
+const TITAN_CHARGE_DIST: float = 12.5
+const TITAN_CHARGE_DUR: float = 0.70
+const TITAN_CHARGE_WINDUP: float = 0.80
+const TITAN_LEAP_RADIUS: float = 5.6
+const TITAN_RECOVERY_DUR: float = 0.90
+
 @export var boss_data: BossData = null
 
 @onready var visual_root: Node3D = $VisualRoot
@@ -87,13 +147,22 @@ var is_twin_partner: bool = false
 
 var _twin_partner_ref: BossController = null
 var _tether_mesh: MeshInstance3D = null
+var _tether_mat: StandardMaterial3D = null
+var _tether_pulse_time: float = 0.0
+var _enrage_vfx_timer: float = 0.0
 var _is_enraged: bool = false
 
 var _spin_pivot: Node3D = null
 var _beams_pivot: Node3D = null
 var _orbit_pivot: Node3D = null
 var _pod_nodes: Array[Node3D] = []
-var _pod_hps: Array[float] = [150.0, 150.0]
+var _pod_hps: Array[float] = [IRON_POD_MAX_HP, IRON_POD_MAX_HP]
+var _pod_base_positions: Array[Vector3] = []
+var _pod_mat_entries: Array[Array] = []
+var _pod_smoke_timer: float = 0.0
+var _exposed_core_mesh: MeshInstance3D = null
+var _exposed_core_mat: StandardMaterial3D = null
+var _exposed_core_timer: float = 0.0
 var _stun_stars_pivot: Node3D = null
 var _active_telegraphs: Array[Node3D] = []
 
@@ -106,6 +175,10 @@ var _burn_timer: float = 0.0
 var _burn_tick: float = 0.0
 var _oil_trail_timer: float = 0.0
 var _beam_tick_timer: float = 0.0
+var _bell_beam_active_timer: float = 0.0
+var _bell_spawn_positions: Array[Vector3] = []
+var _salvo_targets: Array[Vector3] = []
+var _volley_dir: Vector3 = Vector3.FORWARD
 var _shield_clank_cd: float = 0.0
 var _special_cycle: int = 0
 
@@ -138,6 +211,8 @@ func configure(data: BossData, twin_partner_mode: bool = false) -> void:
 
 func set_twin_partner(partner: BossController) -> void:
 	_twin_partner_ref = partner
+	if not is_twin_partner and partner != null and is_instance_valid(partner) and boss_data != null:
+		_emit_boss_hp_changed()
 
 
 func _ready() -> void:
@@ -162,6 +237,8 @@ func _ready() -> void:
 	var raw_beams: Variant = parts_dict.get("beams", null)
 	if is_instance_valid(raw_beams):
 		_beams_pivot = raw_beams as Node3D
+		if boss_data.archetype == BossData.BossArchetype.BELL_SHRINE:
+			_beams_pivot.scale = Vector3(BELL_BEAM_IDLE_SCALE_X, 0.45, 0.45)
 	var raw_orbit: Variant = parts_dict.get("orbit", null)
 	if is_instance_valid(raw_orbit):
 		_orbit_pivot = raw_orbit as Node3D
@@ -173,6 +250,9 @@ func _ready() -> void:
 				if pod != null:
 					_pod_nodes.append(pod)
 
+	if boss_data.archetype == BossData.BossArchetype.IRON_TRAIN:
+		_setup_iron_train_visuals()
+
 	_build_stun_stars()
 
 	if boss_data.archetype == BossData.BossArchetype.TWIN_TOWERS and not is_twin_partner:
@@ -182,7 +262,41 @@ func _ready() -> void:
 	if not is_twin_partner:
 		var title_suffix: String = boss_data.boss_title
 		EventBus.boss_spawned.emit(boss_data.boss_name, title_suffix, max_hp, boss_data.phase_count)
-		EventBus.boss_hp_changed.emit(current_hp, max_hp, current_phase, boss_data.phase_count)
+		_emit_boss_hp_changed()
+
+
+func _setup_iron_train_visuals() -> void:
+	_pod_hps = []
+	_pod_base_positions.clear()
+	_pod_mat_entries.clear()
+	for pod: Node3D in _pod_nodes:
+		_pod_hps.append(IRON_POD_MAX_HP)
+		_pod_base_positions.append(pod.position)
+		var mat_entries: Array[Dictionary] = []
+		for child: Node in pod.get_children():
+			if child is MeshInstance3D:
+				var mi: MeshInstance3D = child as MeshInstance3D
+				if mi != null:
+					var base_mat: StandardMaterial3D = mi.material_override as StandardMaterial3D
+					var unique_mat: StandardMaterial3D = base_mat.duplicate() as StandardMaterial3D if base_mat != null else VisualBuilder.make_material(VisualBuilder.COL_OAK, 0.0, 0.15, 0.7)
+					mi.material_override = unique_mat
+					mat_entries.append({"mat": unique_mat, "orig_color": unique_mat.albedo_color})
+		_pod_mat_entries.append(mat_entries)
+
+	_exposed_core_mesh = MeshInstance3D.new()
+	_exposed_core_mesh.name = "ExposedBoilerCore"
+	var core_sphere: SphereMesh = SphereMesh.new()
+	core_sphere.radius = 0.72
+	core_sphere.height = 1.44
+	core_sphere.radial_segments = 12
+	core_sphere.rings = 8
+	_exposed_core_mesh.mesh = core_sphere
+	_exposed_core_mat = VisualBuilder.make_material(VisualBuilder.COL_FIRE_ORANGE, 2.4, 0.15, 0.25)
+	_exposed_core_mesh.material_override = _exposed_core_mat
+	_exposed_core_mesh.position = Vector3(0.0, 2.05, 0.1)
+	_exposed_core_mesh.visible = false
+	_exposed_core_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual_root.add_child(_exposed_core_mesh)
 
 
 func _build_stun_stars() -> void:
@@ -209,9 +323,10 @@ func _build_stun_stars() -> void:
 func _build_twin_tether() -> void:
 	_tether_mesh = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(0.22, 0.22, 1.0)
+	box.size = Vector3(0.32, 0.32, 1.0)
 	_tether_mesh.mesh = box
-	_tether_mesh.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	_tether_mat = VisualBuilder.make_material(VisualBuilder.COL_GOLD, 2.2, 0.3, 0.25, 0.88)
+	_tether_mesh.material_override = _tether_mat
 	_tether_mesh.top_level = true
 	_tether_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_tether_mesh)
@@ -236,13 +351,19 @@ func _physics_process(delta: float) -> void:
 	if _spin_pivot != null and is_instance_valid(_spin_pivot):
 		var saw_spin: float = 0.0 if _stagger_timer > 0.0 else (24.0 if (_is_telegraphing or _is_charging) else 9.5)
 		_spin_pivot.rotate_y(delta * saw_spin)
-	if _beams_pivot != null and is_instance_valid(_beams_pivot):
-		_beams_pivot.rotate_y(delta * (1.35 if current_phase >= 2 else 0.95))
-		_check_beam_hits(delta)
-	if _orbit_pivot != null and is_instance_valid(_orbit_pivot):
-		_orbit_pivot.rotate_y(delta * 1.8)
 
-	_update_twin_state()
+	_update_bell_beams(delta)
+	_update_iron_train_state(delta)
+
+	if _orbit_pivot != null and is_instance_valid(_orbit_pivot):
+		var orbit_speed: float = 4.0 if current_phase >= 3 else (2.8 if current_phase == 2 else 1.8)
+		if _is_telegraphing and _telegraph_action == TelegraphAction.TITAN_ORBIT_SLAM:
+			orbit_speed = 6.8
+		elif _stagger_timer > 0.0:
+			orbit_speed = 0.35
+		_orbit_pivot.rotate_y(delta * orbit_speed)
+
+	_update_twin_state(delta)
 
 	var core: Node3D = _find_core()
 	if core == null:
@@ -266,10 +387,10 @@ func _physics_process(delta: float) -> void:
 	var dist_to_core: float = to_core.length()
 	var dir_to_core: Vector3 = to_core.normalized() if dist_to_core > 0.01 else Vector3.FORWARD
 
-	if _stagger_timer <= 0.0 and _recovery_timer <= 0.0 and not _is_telegraphing:
+	if _stagger_timer <= 0.0 and _recovery_timer <= 0.0 and not _is_telegraphing and _bell_beam_active_timer <= 0.0:
 		_special_timer -= delta
 		if _special_timer <= 0.0:
-			var cd_scale: float = 0.72 if (_is_enraged or current_phase >= 2) else 1.0
+			var cd_scale: float = _get_special_cooldown_scale()
 			_special_timer = boss_data.special_cooldown * cd_scale
 			_trigger_archetype_special(core, dir_to_core)
 
@@ -281,7 +402,9 @@ func _physics_process(delta: float) -> void:
 		elif dist_to_core > boss_data.collision_radius + 0.9:
 			move_dir = dir_to_core
 
-	var speed_mult: float = 1.55 if _is_enraged else (1.2 if current_phase >= 2 else 1.0)
+	var speed_mult: float = _get_move_speed_mult()
+	if _bell_beam_active_timer > 0.0:
+		speed_mult *= 0.45
 	if _impale_timer > 0.0:
 		speed_mult *= 0.45
 	_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, minf(delta * 10.0, 1.0))
@@ -311,6 +434,95 @@ func _physics_process(delta: float) -> void:
 		_hit_player_or_parts(core, dir_to_core, boss_data.contact_damage)
 
 
+func _get_special_cooldown_scale() -> float:
+	if boss_data == null:
+		return 1.0
+	if boss_data.archetype == BossData.BossArchetype.TWIN_TOWERS and _is_enraged:
+		return TWIN_ENRAGE_CD_SCALE
+	if boss_data.archetype == BossData.BossArchetype.RUNE_TITAN and current_phase >= 3:
+		return 0.65
+	return 0.72 if (_is_enraged or current_phase >= 2) else 1.0
+
+
+func _get_move_speed_mult() -> float:
+	if boss_data == null:
+		return 1.0
+	if boss_data.archetype == BossData.BossArchetype.TWIN_TOWERS and _is_enraged:
+		return TWIN_ENRAGE_SPEED_MULT
+	if boss_data.archetype == BossData.BossArchetype.RUNE_TITAN and current_phase >= 3:
+		return 1.45
+	return 1.55 if _is_enraged else (1.2 if current_phase >= 2 else 1.0)
+
+
+func _update_bell_beams(delta: float) -> void:
+	if _beams_pivot == null or not is_instance_valid(_beams_pivot):
+		return
+	if boss_data.archetype != BossData.BossArchetype.BELL_SHRINE:
+		_beams_pivot.rotate_y(delta * (1.35 if current_phase >= 2 else 0.95))
+		_check_beam_hits(delta)
+		return
+
+	if _bell_beam_active_timer > 0.0:
+		_bell_beam_active_timer = maxf(_bell_beam_active_timer - delta, 0.0)
+		_beams_pivot.scale = Vector3(1.0, 1.15, 1.35)
+		_beams_pivot.rotate_y(delta * (1.75 if current_phase >= 2 else 1.25))
+		_check_beam_hits(delta)
+		if _bell_beam_active_timer <= 0.0:
+			_beams_pivot.scale = Vector3(BELL_BEAM_IDLE_SCALE_X, 0.45, 0.45)
+			_recovery_timer = BELL_RECOVERY_DUR
+	elif _is_telegraphing and _telegraph_action == TelegraphAction.BELL_BEAM_WINDUP:
+		var progress: float = 1.0 - clampf(_telegraph_timer / maxf(_telegraph_duration, 0.01), 0.0, 1.0)
+		var pulse: float = 0.20 + progress * 0.16
+		_beams_pivot.scale = Vector3(pulse, 0.65, 0.75)
+	else:
+		_beams_pivot.scale = Vector3(BELL_BEAM_IDLE_SCALE_X, 0.45, 0.45)
+		if _stagger_timer <= 0.0:
+			_beams_pivot.rotate_y(delta * 0.45)
+
+
+func _update_iron_train_state(delta: float) -> void:
+	if boss_data == null or boss_data.archetype != BossData.BossArchetype.IRON_TRAIN:
+		return
+	_exposed_core_timer = maxf(_exposed_core_timer - delta, 0.0)
+	if _exposed_core_mesh != null and is_instance_valid(_exposed_core_mesh):
+		var show_core: bool = _exposed_core_timer > 0.0
+		_exposed_core_mesh.visible = show_core
+		if show_core:
+			var pulse: float = 1.0 + 0.22 * sin(_exposed_core_timer * 14.0)
+			_exposed_core_mesh.scale = Vector3(pulse, pulse, pulse)
+			if _exposed_core_mat != null:
+				_exposed_core_mat.emission_energy_multiplier = 2.0 + 1.4 * absf(sin(_exposed_core_timer * 12.0))
+
+	_pod_smoke_timer += delta
+	var emit_smoke: bool = _pod_smoke_timer >= 0.24
+	if emit_smoke:
+		_pod_smoke_timer = 0.0
+
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	for idx: int in range(_pod_nodes.size()):
+		if idx >= _pod_hps.size() or _pod_hps[idx] <= 0.0:
+			continue
+		var pod: Node3D = _pod_nodes[idx]
+		if pod == null or not is_instance_valid(pod):
+			continue
+		var dmg_ratio: float = 1.0 - clampf(_pod_hps[idx] / IRON_POD_MAX_HP, 0.0, 1.0)
+		if idx < _pod_base_positions.size():
+			if dmg_ratio > 0.15:
+				var jitter: float = 0.03 + dmg_ratio * 0.11
+				pod.position = _pod_base_positions[idx] + Vector3(
+					randf_range(-jitter, jitter),
+					randf_range(-jitter * 0.6, jitter * 0.6),
+					randf_range(-jitter, jitter)
+				)
+			else:
+				pod.position = _pod_base_positions[idx]
+
+		if emit_smoke and fx_parent != null and dmg_ratio > 0.25:
+			VisualBuilder.spawn_burst_particles(fx_parent, pod.global_position + Vector3(0.0, 0.45, 0.0), Color(0.24, 0.22, 0.21, 1.0), 3, 2.6, 0.18)
+			if dmg_ratio > 0.62:
+				VisualBuilder.spawn_burst_particles(fx_parent, pod.global_position + Vector3(0.0, 0.35, 0.0), VisualBuilder.COL_FIRE_ORANGE, 2, 3.8, 0.14)
+
+
 func _update_telegraph_pose(delta: float) -> void:
 	if visual_root == null or not is_instance_valid(visual_root):
 		return
@@ -325,6 +537,18 @@ func _update_telegraph_pose(delta: float) -> void:
 		TelegraphAction.PYRO_VOLLEY, TelegraphAction.SHIELD_SLAM, TelegraphAction.SAW_WHIRL, TelegraphAction.GRANITE_SLAM:
 			visual_root.position.y = lerpf(visual_root.position.y, -0.18, minf(delta * 10.0, 1.0))
 			visual_root.rotation.z = sin(progress * 40.0) * 0.05
+		TelegraphAction.BELL_BEAM_WINDUP, TelegraphAction.BELL_SUMMON:
+			visual_root.position.y = lerpf(visual_root.position.y, sin(progress * PI) * 0.28, minf(delta * 10.0, 1.0))
+			visual_root.rotation.z = sin(progress * 28.0) * 0.08
+		TelegraphAction.TRAIN_VOLLEY:
+			visual_root.position.y = lerpf(visual_root.position.y, -0.12, minf(delta * 10.0, 1.0))
+			visual_root.rotation.z = sin(progress * 44.0) * 0.04
+		TelegraphAction.TREBUCHET_BARRAGE, TelegraphAction.TWIN_BARRAGE:
+			visual_root.rotation.x = lerpf(visual_root.rotation.x, 0.16, minf(delta * 10.0, 1.0))
+			visual_root.rotation.z = sin(progress * 34.0) * 0.04
+		TelegraphAction.TITAN_ORBIT_SLAM, TelegraphAction.TITAN_RUNE_BURST, TelegraphAction.TITAN_RUNE_VOLLEY:
+			visual_root.position.y = lerpf(visual_root.position.y, 0.34, minf(delta * 8.0, 1.0))
+			visual_root.rotation.z = sin(progress * 38.0) * 0.05
 
 
 func _update_visual_pose_restoration(delta: float) -> void:
@@ -336,9 +560,18 @@ func _update_visual_pose_restoration(delta: float) -> void:
 		visual_root.position.y = lerpf(visual_root.position.y, -0.14, minf(delta * 8.0, 1.0))
 		return
 	if _recovery_timer > 0.0:
-		var rec_dip: float = -0.20 if boss_data.archetype == BossData.BossArchetype.GRANITE_BREAKER else -0.08
+		var rec_dip: float = -0.08
+		var rec_tilt: float = 0.08
+		if boss_data.archetype == BossData.BossArchetype.GRANITE_BREAKER:
+			rec_dip = -0.20
+		elif boss_data.archetype == BossData.BossArchetype.FIRE_TREBUCHET:
+			rec_dip = -0.10
+			rec_tilt = 0.15
+		elif boss_data.archetype in [BossData.BossArchetype.BELL_SHRINE, BossData.BossArchetype.IRON_TRAIN, BossData.BossArchetype.TWIN_TOWERS, BossData.BossArchetype.RUNE_TITAN]:
+			rec_dip = -0.14
+			rec_tilt = 0.10
 		visual_root.position.y = lerpf(visual_root.position.y, rec_dip, minf(delta * 10.0, 1.0))
-		visual_root.rotation.x = lerpf(visual_root.rotation.x, 0.08, minf(delta * 10.0, 1.0))
+		visual_root.rotation.x = lerpf(visual_root.rotation.x, rec_tilt, minf(delta * 10.0, 1.0))
 		visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, minf(delta * 12.0, 1.0))
 		return
 	visual_root.position.y = lerpf(visual_root.position.y, 0.0, minf(delta * 12.0, 1.0))
@@ -358,7 +591,7 @@ func _execute_telegraph_action() -> void:
 			_charge_timer = _charge_dur_total
 			if boss_data.archetype == BossData.BossArchetype.HARVEST_WAGON:
 				SoundManager.play_sfx("wood_splinter", -2.5)
-			elif boss_data.archetype == BossData.BossArchetype.SHIELD_COLOSSUS:
+			elif boss_data.archetype in [BossData.BossArchetype.SHIELD_COLOSSUS, BossData.BossArchetype.IRON_TRAIN]:
 				SoundManager.play_sfx("iron_clank", -2.0)
 			else:
 				SoundManager.play_sfx("stone_crash", -3.0)
@@ -375,28 +608,80 @@ func _execute_telegraph_action() -> void:
 			_execute_saw_whirl()
 		TelegraphAction.GRANITE_SLAM:
 			_execute_granite_slam()
+		TelegraphAction.BELL_BEAM_WINDUP:
+			_execute_bell_beam_strike()
+		TelegraphAction.BELL_SUMMON:
+			_execute_bell_summon()
+		TelegraphAction.TRAIN_VOLLEY:
+			_execute_train_volley()
+		TelegraphAction.TREBUCHET_BARRAGE:
+			_execute_trebuchet_barrage()
+		TelegraphAction.TWIN_BARRAGE:
+			_execute_twin_barrage()
+		TelegraphAction.TITAN_ORBIT_SLAM:
+			_execute_titan_orbit_slam()
+		TelegraphAction.TITAN_RUNE_BURST:
+			_execute_titan_rune_burst()
+		TelegraphAction.TITAN_RUNE_VOLLEY:
+			_execute_titan_rune_volley()
 
 
-func _update_twin_state() -> void:
+func _update_twin_state(delta: float) -> void:
 	if boss_data.archetype != BossData.BossArchetype.TWIN_TOWERS:
 		return
 	var partner_alive: bool = _twin_partner_ref != null and is_instance_valid(_twin_partner_ref) and not _twin_partner_ref._is_dead
 	if not partner_alive and not _is_enraged:
-		_is_enraged = true
-		current_phase = 2
-		VisualBuilder.flash_node_meshes(visual_root, 0.16)
-		EventBus.boss_hp_changed.emit(current_hp, max_hp, current_phase, boss_data.phase_count)
+		_trigger_twin_enrage()
+	if _is_enraged:
+		_enrage_vfx_timer += delta
+		if _enrage_vfx_timer >= 0.42:
+			_enrage_vfx_timer = 0.0
+			var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+			if fx_parent != null:
+				VisualBuilder.spawn_burst_particles(fx_parent, global_position + Vector3(0.0, 2.6, 0.0), VisualBuilder.COL_FIRE_ORANGE, 4, 4.5, 0.18)
 	if _tether_mesh != null and is_instance_valid(_tether_mesh):
 		if partner_alive:
-			var p1: Vector3 = global_position + Vector3(0.0, 2.8, 0.0)
-			var p2: Vector3 = _twin_partner_ref.global_position + Vector3(0.0, 2.8, 0.0)
-			_tether_mesh.visible = true
-			_tether_mesh.global_position = (p1 + p2) * 0.5
-			if p1.distance_to(p2) > 0.2:
-				_tether_mesh.look_at(p2, Vector3.UP)
-				_tether_mesh.scale = Vector3(1.0, 1.0, p1.distance_to(p2))
+			_tether_pulse_time += delta
+			var p1: Vector3 = global_position + Vector3(0.0, 3.1, 0.0)
+			var p2: Vector3 = _twin_partner_ref.global_position + Vector3(0.0, 3.1, 0.0)
+			var dist: float = p1.distance_to(p2)
+			_tether_mesh.visible = dist > 0.25
+			if dist > 0.25:
+				_tether_mesh.global_position = (p1 + p2) * 0.5
+				var dir_vec: Vector3 = (p2 - p1) / dist
+				if absf(dir_vec.dot(Vector3.UP)) < 0.99:
+					_tether_mesh.look_at(p2, Vector3.UP)
+				var pulse_thick: float = 1.0 + 0.38 * sin(_tether_pulse_time * 6.5)
+				_tether_mesh.scale = Vector3(pulse_thick, pulse_thick, dist)
+				if _tether_mat != null:
+					_tether_mat.emission_energy_multiplier = 1.8 + 1.4 * absf(sin(_tether_pulse_time * 6.5))
 		else:
 			_tether_mesh.visible = false
+
+
+func _trigger_twin_enrage() -> void:
+	if _is_enraged:
+		return
+	_is_enraged = true
+	current_phase = 2
+	_special_timer = minf(_special_timer, 0.85)
+	if _tether_mesh != null and is_instance_valid(_tether_mesh):
+		_tether_mesh.visible = false
+	VisualBuilder.flash_node_meshes(visual_root, 0.20)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 6.5, VisualBuilder.COL_FIRE_ORANGE, 0.50)
+		VisualBuilder.spawn_burst_particles(fx_parent, global_position + Vector3(0.0, 2.2, 0.0), VisualBuilder.COL_GOLD, 24, 9.0, 0.26)
+	SoundManager.play_sfx("boss_horn", -1.0, false)
+	SoundManager.play_sfx("powder_boom", -2.5)
+	EventBus.request_screen_shake.emit(0.42, 0.22)
+	_emit_boss_hp_changed()
+
+
+func _on_twin_partner_died() -> void:
+	if _is_dead or boss_data == null:
+		return
+	_trigger_twin_enrage()
 
 
 func _trigger_archetype_special(core: Node3D, dir_to_core: Vector3) -> void:
@@ -424,15 +709,29 @@ func _trigger_archetype_special(core: Node3D, dir_to_core: Vector3) -> void:
 				_start_telegraphed_leap(core.global_position)
 			_special_cycle += 1
 		BossData.BossArchetype.BELL_SHRINE:
-			_ring_bell_summon()
+			if _special_cycle % 2 == 0:
+				_start_bell_beam_windup()
+			else:
+				_start_bell_summon()
+			_special_cycle += 1
 		BossData.BossArchetype.IRON_TRAIN:
-			_fire_pod_bolts(core.global_position)
+			if _has_living_pod() and (_special_cycle % 2 == 0):
+				_start_train_volley(core.global_position)
+			else:
+				_start_boss_charge(dir_to_core, IRON_CHARGE_DIST, IRON_CHARGE_DUR, IRON_CHARGE_WINDUP, VisualBuilder.COL_GOLD)
+			_special_cycle += 1
 		BossData.BossArchetype.FIRE_TREBUCHET:
-			_lob_fire_barrels(core.global_position, 5, 4.6)
+			_start_trebuchet_barrage(core.global_position)
+			_special_cycle += 1
 		BossData.BossArchetype.TWIN_TOWERS:
-			_lob_fire_barrels(core.global_position, 3 if _is_enraged else 2, 3.6)
+			if (_special_cycle % 3 == 2) and (global_position.distance_to(core.global_position) <= 13.0 or _is_enraged):
+				_start_boss_charge(dir_to_core, TWIN_CHARGE_DIST, TWIN_CHARGE_DUR, TWIN_CHARGE_WINDUP, VisualBuilder.COL_GOLD)
+			else:
+				_start_twin_barrage(core.global_position)
+			_special_cycle += 1
 		BossData.BossArchetype.RUNE_TITAN:
 			_run_titan_special(core, dir_to_core)
+			_special_cycle += 1
 
 
 func _start_boss_charge(dir: Vector3, distance: float, charge_dur: float, windup_dur: float, accent_col: Color) -> void:
@@ -512,6 +811,12 @@ func _get_post_charge_recovery() -> float:
 			return SHIELD_RECOVERY_DUR
 		BossData.BossArchetype.FOREST_SAW:
 			return SAW_RECOVERY_DUR
+		BossData.BossArchetype.IRON_TRAIN:
+			return IRON_RECOVERY_DUR
+		BossData.BossArchetype.TWIN_TOWERS:
+			return TWIN_RECOVERY_DUR
+		BossData.BossArchetype.RUNE_TITAN:
+			return TITAN_RECOVERY_DUR
 		_:
 			return 0.75
 
@@ -637,7 +942,10 @@ func _start_telegraphed_leap(target_pos: Vector3) -> void:
 	var clamped_x: float = clampf(target_pos.x, -ARENA_BOUND, ARENA_BOUND)
 	var clamped_z: float = clampf(target_pos.z, -ARENA_BOUND, ARENA_BOUND)
 	_leap_target = Vector3(clamped_x, MedievalLevelBuilder.get_ground_y(get_tree(), clamped_x, clamped_z), clamped_z)
-	_spawn_telegraph_circle(_leap_target, GRANITE_LEAP_RADIUS, GRANITE_LEAP_WINDUP + GRANITE_LEAP_FLIGHT, VisualBuilder.COL_CRIMSON)
+	var is_titan: bool = boss_data != null and boss_data.archetype == BossData.BossArchetype.RUNE_TITAN
+	var leap_rad: float = TITAN_LEAP_RADIUS if is_titan else GRANITE_LEAP_RADIUS
+	var leap_col: Color = VisualBuilder.COL_RUNE_BLUE if is_titan else VisualBuilder.COL_CRIMSON
+	_spawn_telegraph_circle(_leap_target, leap_rad, GRANITE_LEAP_WINDUP + GRANITE_LEAP_FLIGHT, leap_col)
 
 
 func _process_leap(delta: float) -> void:
@@ -648,6 +956,18 @@ func _process_leap(delta: float) -> void:
 	global_position = pos
 	if t >= 1.0:
 		_is_leaping = false
+		if boss_data != null and boss_data.archetype == BossData.BossArchetype.RUNE_TITAN:
+			VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, TITAN_LEAP_RADIUS, VisualBuilder.COL_RUNE_BLUE, 0.50)
+			VisualBuilder.spawn_debris_chunks(get_tree().current_scene, global_position + Vector3(0.0, 0.5, 0.0), MedievalMaterials.MatType.WEATHERED_STONE, 16, 8.5)
+			VisualBuilder.spawn_burst_particles(get_tree().current_scene, global_position + Vector3(0.0, 0.8, 0.0), VisualBuilder.COL_RUNE_BLUE, 20, 9.0, 0.24)
+			SoundManager.play_sfx("stone_crash", -1.0)
+			SoundManager.play_sfx("shrapnel_blast", -2.5)
+			EventBus.request_hit_stop.emit(0.04)
+			EventBus.request_screen_shake.emit(0.58, 0.30)
+			_apply_aoe_hit(global_position, TITAN_LEAP_RADIUS, boss_data.special_damage, true)
+			_emit_radial_rune_bolts(8, 16.5, boss_data.special_damage * 0.72, true)
+			_recovery_timer = TITAN_RECOVERY_DUR
+			return
 		VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, GRANITE_LEAP_RADIUS, VisualBuilder.COL_GRANITE, 0.45)
 		VisualBuilder.spawn_debris_chunks(get_tree().current_scene, global_position + Vector3(0.0, 0.5, 0.0), MedievalMaterials.MatType.WEATHERED_STONE, 14, 7.5)
 		SoundManager.play_sfx("stone_crash", -1.0)
@@ -759,121 +1079,388 @@ func _lob_fire_barrels(center_pos: Vector3, count: int, aoe_rad: float = 3.2, bu
 		EventBus.spawn_projectile.emit(cfg)
 
 
-func _ring_bell_summon() -> void:
-	SoundManager.play_sfx("boss_horn", -2.0)
-	VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, 5.0, VisualBuilder.COL_GOLD, 0.45)
+func _emit_boss_projectile(
+	origin: Vector3,
+	target_pos: Vector3,
+	dmg: float,
+	speed: float,
+	knockback: float,
+	is_fire: bool,
+	is_arrow: bool,
+	aoe_radius: float,
+	spawns_fire_zone: bool,
+	arc_height: float,
+	color: Color
+) -> void:
+	var cfg: Dictionary = {
+		"is_player": false,
+		"origin": origin,
+		"target_pos": target_pos,
+		"damage": dmg,
+		"speed": speed,
+		"knockback": knockback,
+		"is_fire": is_fire,
+		"is_arrow": is_arrow,
+		"aoe_radius": aoe_radius,
+		"spawns_fire_zone": spawns_fire_zone,
+		"arc_height": arc_height,
+		"color": color
+	}
+	EventBus.spawn_projectile.emit(cfg)
+
+
+func _start_bell_beam_windup() -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.BELL_BEAM_WINDUP
+	_telegraph_timer = BELL_BEAM_WINDUP_DUR
+	_telegraph_duration = BELL_BEAM_WINDUP_DUR
+	var axis: Vector3 = Vector3.RIGHT
+	if _beams_pivot != null and is_instance_valid(_beams_pivot):
+		var raw_axis: Vector3 = _beams_pivot.global_transform.basis.x
+		var flat_axis: Vector3 = Vector3(raw_axis.x, 0.0, raw_axis.z)
+		if flat_axis.length_squared() > 0.01:
+			axis = flat_axis.normalized()
+	_spawn_telegraph_lane(global_position, axis, BELL_BEAM_RANGE, BELL_BEAM_WIDTH, BELL_BEAM_WINDUP_DUR, VisualBuilder.COL_FIRE_ORANGE)
+	_spawn_telegraph_lane(global_position, -axis, BELL_BEAM_RANGE, BELL_BEAM_WIDTH, BELL_BEAM_WINDUP_DUR, VisualBuilder.COL_FIRE_ORANGE)
+	SoundManager.play_sfx("fire_crackle", -2.0)
+	SoundManager.play_sfx("iron_clank", -2.5)
+
+
+func _execute_bell_beam_strike() -> void:
+	_bell_beam_active_timer = BELL_BEAM_ACTIVE_DUR_P2 if current_phase >= 2 else BELL_BEAM_ACTIVE_DUR_P1
+	_beam_tick_timer = BELL_BEAM_TICK_INTERVAL
+	SoundManager.play_sfx("powder_boom", -2.0)
+	SoundManager.play_sfx("fire_crackle", -1.5)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 4.5, VisualBuilder.COL_FIRE_ORANGE, 0.40)
+		if _beams_pivot != null and is_instance_valid(_beams_pivot):
+			var raw_axis: Vector3 = _beams_pivot.global_transform.basis.x
+			var flat_axis: Vector3 = Vector3(raw_axis.x, 0.0, raw_axis.z).normalized()
+			VisualBuilder.spawn_burst_particles(fx_parent, global_position + flat_axis * 7.8 + Vector3(0.0, 0.8, 0.0), VisualBuilder.COL_FIRE_ORANGE, 10, 6.0, 0.20)
+			VisualBuilder.spawn_burst_particles(fx_parent, global_position - flat_axis * 7.8 + Vector3(0.0, 0.8, 0.0), VisualBuilder.COL_FIRE_ORANGE, 10, 6.0, 0.20)
+
+
+func _start_bell_summon() -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.BELL_SUMMON
+	_telegraph_timer = BELL_SUMMON_WINDUP_DUR
+	_telegraph_duration = BELL_SUMMON_WINDUP_DUR
+	_bell_spawn_positions.clear()
+	var spawn_count: int = 4 if current_phase >= 2 else 3
+	var base_ang: float = randf() * TAU
+	_spawn_telegraph_circle(global_position, BELL_SUMMON_RADIUS, BELL_SUMMON_WINDUP_DUR, VisualBuilder.COL_GOLD)
+	for i: int in range(spawn_count):
+		var ang: float = base_ang + (float(i) / float(spawn_count)) * TAU
+		var sp: Vector3 = global_position + Vector3(cos(ang) * 3.6, 0.0, sin(ang) * 3.6)
+		sp.x = clampf(sp.x, -ARENA_BOUND + 1.0, ARENA_BOUND - 1.0)
+		sp.z = clampf(sp.z, -ARENA_BOUND + 1.0, ARENA_BOUND - 1.0)
+		sp.y = MedievalLevelBuilder.get_ground_y(get_tree(), sp.x, sp.z)
+		_bell_spawn_positions.append(sp)
+		_spawn_telegraph_circle(sp, BELL_SPAWN_RING_RADIUS, BELL_SUMMON_WINDUP_DUR, VisualBuilder.COL_GOLD)
+	SoundManager.play_sfx("iron_clank", -1.5)
+	SoundManager.play_sfx("boss_horn", -3.0)
+
+
+func _execute_bell_summon() -> void:
+	SoundManager.play_sfx("boss_horn", -1.5)
+	SoundManager.play_sfx("iron_clank", -2.0)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 5.2, VisualBuilder.COL_GOLD, 0.45)
 	var enemy_scene: PackedScene = load(BASE_ENEMY_SCENE_PATH) as PackedScene
 	var foot_data: EnemyData = load(FOOTMAN_DATA_PATH) as EnemyData
 	var arc_data: EnemyData = load(ARCHER_DATA_PATH) as EnemyData
 	var enemies_container: Node = get_parent()
-	if enemy_scene == null or enemies_container == null:
-		return
-	for i: int in range(3):
-		var e: BaseEnemy = enemy_scene.instantiate() as BaseEnemy
-		if e == null:
-			continue
-		e.configure(arc_data if i == 0 else foot_data, 1.0, 1.0)
-		var ang: float = (float(i) / 3.0) * TAU
-		var sp: Vector3 = global_position + Vector3(cos(ang) * 3.5, 0.0, sin(ang) * 3.5)
-		enemies_container.add_child(e)
-		e.global_position = Vector3(sp.x, MedievalLevelBuilder.get_ground_y(get_tree(), sp.x, sp.z), sp.z)
+	if enemy_scene != null and enemies_container != null:
+		for i: int in range(_bell_spawn_positions.size()):
+			var sp: Vector3 = _bell_spawn_positions[i]
+			if fx_parent != null:
+				VisualBuilder.spawn_burst_particles(fx_parent, sp + Vector3(0.0, 0.5, 0.0), VisualBuilder.COL_GOLD, 10, 6.0, 0.18)
+			var e: BaseEnemy = enemy_scene.instantiate() as BaseEnemy
+			if e == null:
+				continue
+			e.configure(arc_data if i == 0 else foot_data, 1.0, 1.0)
+			enemies_container.add_child(e)
+			e.global_position = sp
+	_bell_spawn_positions.clear()
+	_recovery_timer = BELL_RECOVERY_DUR
 
 
 func _check_beam_hits(delta: float) -> void:
+	if boss_data.archetype == BossData.BossArchetype.BELL_SHRINE and _bell_beam_active_timer <= 0.0:
+		return
 	_beam_tick_timer += delta
-	if _beam_tick_timer < 0.45:
+	if _beam_tick_timer < BELL_BEAM_TICK_INTERVAL:
 		return
 	_beam_tick_timer = 0.0
 	var core: Node3D = _find_core()
 	if core == null:
 		return
 	var to_core: Vector3 = Vector3(core.global_position.x - global_position.x, 0.0, core.global_position.z - global_position.z)
-	if to_core.length() > 9.0:
+	if to_core.length() > BELL_BEAM_RANGE:
 		return
-	var beam_axis: Vector3 = _beams_pivot.global_transform.basis.x.normalized()
+	var raw_axis: Vector3 = _beams_pivot.global_transform.basis.x
+	var beam_axis: Vector3 = Vector3(raw_axis.x, 0.0, raw_axis.z).normalized()
+	if beam_axis.length_squared() < 0.01:
+		return
 	var perp: float = absf(to_core.cross(beam_axis).y)
 	if perp <= 1.25:
 		_hit_player_or_parts(core, to_core.normalized(), boss_data.special_damage * 0.65, true)
 
 
-func _fire_pod_bolts(target_pos: Vector3) -> void:
+func _has_living_pod() -> bool:
+	for hp: float in _pod_hps:
+		if hp > 0.0:
+			return true
+	return false
+
+
+func _start_train_volley(target_pos: Vector3) -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.TRAIN_VOLLEY
+	_telegraph_timer = IRON_VOLLEY_WINDUP_DUR
+	_telegraph_duration = IRON_VOLLEY_WINDUP_DUR
+	_slam_target = target_pos
 	for idx: int in range(_pod_nodes.size()):
 		if idx >= _pod_hps.size() or _pod_hps[idx] <= 0.0:
 			continue
 		var pod: Node3D = _pod_nodes[idx]
 		if pod != null and is_instance_valid(pod):
-			var cfg: Dictionary = {
-				"is_player": false,
-				"origin": pod.global_position + Vector3(0.0, 0.5, 0.0),
-				"target_pos": target_pos,
-				"damage": boss_data.special_damage,
-				"speed": 21.0,
-				"knockback": 5.0,
-				"is_fire": false,
-				"is_arrow": true,
-				"aoe_radius": 0.0,
-				"spawns_fire_zone": false,
-				"arc_height": 0.0,
-				"color": VisualBuilder.COL_GOLD
-			}
-			EventBus.spawn_projectile.emit(cfg)
+			var flat_dir: Vector3 = Vector3(target_pos.x - pod.global_position.x, 0.0, target_pos.z - pod.global_position.z)
+			var dir: Vector3 = flat_dir.normalized() if flat_dir.length_squared() > 0.01 else Vector3.FORWARD
+			_spawn_telegraph_lane(pod.global_position, dir, 18.0, 1.15, IRON_VOLLEY_WINDUP_DUR, VisualBuilder.COL_GOLD)
+	SoundManager.play_sfx("iron_clank", -2.0)
 
 
-func _run_titan_special(core: Node3D, _dir_to_core: Vector3) -> void:
+func _execute_train_volley() -> void:
+	var spread_count: int = 3 if current_phase >= 2 else 1
+	var half_span: float = float(spread_count - 1) * 0.5
+	for idx: int in range(_pod_nodes.size()):
+		if idx >= _pod_hps.size() or _pod_hps[idx] <= 0.0:
+			continue
+		var pod: Node3D = _pod_nodes[idx]
+		if pod != null and is_instance_valid(pod):
+			var origin: Vector3 = pod.global_position + Vector3(0.0, 0.5, 0.0)
+			var flat_dir: Vector3 = Vector3(_slam_target.x - origin.x, 0.0, _slam_target.z - origin.z)
+			var base_dir: Vector3 = flat_dir.normalized() if flat_dir.length_squared() > 0.01 else Vector3.FORWARD
+			for s: int in range(spread_count):
+				var angle_rad: float = deg_to_rad((float(s) - half_span) * 8.0)
+				var bolt_dir: Vector3 = base_dir.rotated(Vector3.UP, angle_rad)
+				_emit_boss_projectile(origin, origin + bolt_dir * 20.0, boss_data.special_damage, 21.0, 5.0, false, true, 0.0, false, 0.0, VisualBuilder.COL_GOLD)
+	SoundManager.play_sfx("iron_clank", -1.5)
+	SoundManager.play_sfx("powder_boom", -4.0)
+	_recovery_timer = IRON_RECOVERY_DUR
+
+
+func _build_spaced_salvo_targets(center_pos: Vector3, total_count: int, ring_dist: float, min_spacing: float) -> Array[Vector3]:
+	var targets: Array[Vector3] = []
+	var first: Vector3 = Vector3(
+		clampf(center_pos.x, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5),
+		0.0,
+		clampf(center_pos.z, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5)
+	)
+	targets.append(first)
+	var outer_count: int = maxi(total_count - 1, 0)
+	var base_ang: float = randf() * TAU
+	for i: int in range(outer_count):
+		var ang: float = base_ang + (float(i) / float(maxi(outer_count, 1))) * TAU
+		var cand: Vector3 = first + Vector3(cos(ang) * ring_dist, 0.0, sin(ang) * ring_dist)
+		cand.x = clampf(cand.x, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5)
+		cand.z = clampf(cand.z, -ARENA_BOUND + 1.5, ARENA_BOUND - 1.5)
+		var too_close: bool = false
+		for existing: Vector3 in targets:
+			if Vector2(cand.x - existing.x, cand.z - existing.z).length() < min_spacing:
+				too_close = true
+				break
+		if not too_close:
+			targets.append(cand)
+	return targets
+
+
+func _start_trebuchet_barrage(target_pos: Vector3) -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.TREBUCHET_BARRAGE
+	_telegraph_timer = TREBUCHET_WINDUP_DUR
+	_telegraph_duration = TREBUCHET_WINDUP_DUR
+	var count: int = 6 if current_phase >= 2 else 5
+	_salvo_targets = _build_spaced_salvo_targets(target_pos, count, 8.6, TREBUCHET_MIN_SPACING)
+	var origin: Vector3 = global_position + Vector3(0.0, 3.8, 0.0)
+	for tp: Vector3 in _salvo_targets:
+		var flat_dist: float = Vector2(tp.x - origin.x, tp.z - origin.z).length()
+		var flight_dur: float = clampf(flat_dist / TREBUCHET_BARREL_SPEED, 0.25, 2.6)
+		_spawn_telegraph_circle(tp, TREBUCHET_AOE_RADIUS, TREBUCHET_WINDUP_DUR + flight_dur, VisualBuilder.COL_FIRE_ORANGE)
+	SoundManager.play_sfx("wood_splinter", -2.0)
+	SoundManager.play_sfx("fire_crackle", -2.5)
+
+
+func _execute_trebuchet_barrage() -> void:
+	var origin: Vector3 = global_position + Vector3(0.0, 3.8, 0.0)
+	for tp: Vector3 in _salvo_targets:
+		_emit_boss_projectile(origin, tp, boss_data.special_damage, TREBUCHET_BARREL_SPEED, 10.0, true, false, TREBUCHET_AOE_RADIUS, true, TREBUCHET_BARREL_ARC, VisualBuilder.COL_FIRE_ORANGE)
+	_salvo_targets.clear()
+	SoundManager.play_sfx("powder_boom", -2.0)
+	SoundManager.play_sfx("wood_splinter", -2.5)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_burst_particles(fx_parent, origin, VisualBuilder.COL_FIRE_ORANGE, 14, 7.0, 0.22)
+	_recovery_timer = TREBUCHET_RECOVERY_DUR
+
+
+func _start_twin_barrage(target_pos: Vector3) -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.TWIN_BARRAGE
+	_telegraph_timer = TWIN_BARRAGE_WINDUP_DUR
+	_telegraph_duration = TWIN_BARRAGE_WINDUP_DUR
+	var count: int = 3 if _is_enraged else 2
+	_salvo_targets = _build_spaced_salvo_targets(target_pos, count, 6.8, 6.6)
+	var origin: Vector3 = global_position + Vector3(0.0, 3.6, 0.0)
+	var tel_col: Color = VisualBuilder.COL_FIRE_ORANGE if _is_enraged else VisualBuilder.COL_GOLD
+	for tp: Vector3 in _salvo_targets:
+		var flat_dist: float = Vector2(tp.x - origin.x, tp.z - origin.z).length()
+		var flight_dur: float = clampf(flat_dist / TWIN_BARREL_SPEED, 0.25, 2.6)
+		_spawn_telegraph_circle(tp, TWIN_AOE_RADIUS, TWIN_BARRAGE_WINDUP_DUR + flight_dur, tel_col)
+	SoundManager.play_sfx("fire_crackle", -2.5)
+
+
+func _execute_twin_barrage() -> void:
+	var origin: Vector3 = global_position + Vector3(0.0, 3.6, 0.0)
+	for tp: Vector3 in _salvo_targets:
+		_emit_boss_projectile(origin, tp, boss_data.special_damage, TWIN_BARREL_SPEED, 10.0, true, false, TWIN_AOE_RADIUS, true, 7.5, VisualBuilder.COL_FIRE_ORANGE)
+	_salvo_targets.clear()
+	SoundManager.play_sfx("powder_boom", -2.5)
+	_recovery_timer = TWIN_RECOVERY_DUR
+
+
+func _run_titan_special(core: Node3D, dir_to_core: Vector3) -> void:
 	if current_phase == 1:
-		_titan_pull_loose_parts()
-		_lob_fire_barrels(core.global_position, 3, 3.2, true)
+		if _special_cycle % 2 == 0:
+			_start_titan_orbit_slam(TITAN_ORBIT_SLAM_RADIUS_P1)
+		else:
+			_start_titan_rune_burst()
 	elif current_phase == 2:
-		_titan_shrapnel_burst()
+		var step_p2: int = _special_cycle % 3
+		if step_p2 == 0:
+			_start_titan_rune_volley(core.global_position)
+		elif step_p2 == 1:
+			_start_boss_charge(dir_to_core, TITAN_CHARGE_DIST, TITAN_CHARGE_DUR, TITAN_CHARGE_WINDUP, VisualBuilder.COL_RUNE_BLUE)
+		else:
+			_start_titan_orbit_slam(TITAN_ORBIT_SLAM_RADIUS_P2)
 	else:
-		_titan_pull_loose_parts()
-		_titan_shrapnel_burst()
-		_start_telegraphed_leap(core.global_position)
+		var step_p3: int = _special_cycle % 3
+		if step_p3 == 0:
+			_start_telegraphed_leap(core.global_position)
+		elif step_p3 == 1:
+			_start_titan_rune_volley(core.global_position)
+		else:
+			_start_titan_orbit_slam(TITAN_ORBIT_SLAM_RADIUS_P3)
+
+
+func _start_titan_orbit_slam(radius: float) -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.TITAN_ORBIT_SLAM
+	_telegraph_timer = TITAN_ORBIT_SLAM_WINDUP
+	_telegraph_duration = TITAN_ORBIT_SLAM_WINDUP
+	_slam_target = global_position
+	_slam_radius = radius
+	_spawn_telegraph_circle(global_position, radius, TITAN_ORBIT_SLAM_WINDUP, VisualBuilder.COL_RUNE_BLUE)
+	SoundManager.play_sfx("stone_crash", -2.0)
+
+
+func _execute_titan_orbit_slam() -> void:
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, _slam_radius, VisualBuilder.COL_RUNE_BLUE, 0.50)
+		VisualBuilder.spawn_debris_chunks(fx_parent, global_position + Vector3(0.0, 0.6, 0.0), MedievalMaterials.MatType.WEATHERED_STONE, 16, 8.5)
+		VisualBuilder.spawn_burst_particles(fx_parent, global_position + Vector3(0.0, 1.2, 0.0), VisualBuilder.COL_RUNE_BLUE, 18, 8.5, 0.24)
+	SoundManager.play_sfx("powder_boom", -1.5)
+	SoundManager.play_sfx("stone_crash", -2.0)
+	EventBus.request_hit_stop.emit(0.04)
+	EventBus.request_screen_shake.emit(0.55, 0.28)
+	_apply_aoe_hit(global_position, _slam_radius, boss_data.special_damage, current_phase >= 3)
+	_titan_pull_loose_parts()
+	if current_phase >= 2:
+		var bolt_count: int = 10 if current_phase >= 3 else 6
+		_emit_radial_rune_bolts(bolt_count, 17.5, boss_data.special_damage * 0.72, current_phase >= 3)
+	_recovery_timer = TITAN_RECOVERY_DUR
+
+
+func _start_titan_rune_burst() -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.TITAN_RUNE_BURST
+	_telegraph_timer = TITAN_RUNE_BURST_WINDUP
+	_telegraph_duration = TITAN_RUNE_BURST_WINDUP
+	_spawn_telegraph_circle(global_position, 8.5, TITAN_RUNE_BURST_WINDUP, VisualBuilder.COL_RUNE_BLUE)
+	SoundManager.play_sfx("iron_clank", -2.0)
+
+
+func _execute_titan_rune_burst() -> void:
+	SoundManager.play_sfx("shrapnel_blast", -2.0)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 9.5, VisualBuilder.COL_RUNE_BLUE, 0.45)
+	_emit_radial_rune_bolts(8, 18.0, boss_data.special_damage * 0.78, current_phase >= 3)
+	var core: Node3D = _find_core()
+	if core != null:
+		_lob_radial_boulders(core.global_position, 2, 2.8, 3.0, 5.0, current_phase >= 3, false)
+	_recovery_timer = TITAN_RECOVERY_DUR
+
+
+func _start_titan_rune_volley(target_pos: Vector3) -> void:
+	_is_telegraphing = true
+	_telegraph_action = TelegraphAction.TITAN_RUNE_VOLLEY
+	_telegraph_timer = TITAN_RUNE_VOLLEY_WINDUP
+	_telegraph_duration = TITAN_RUNE_VOLLEY_WINDUP
+	var to_target: Vector3 = Vector3(target_pos.x - global_position.x, 0.0, target_pos.z - global_position.z)
+	_volley_dir = to_target.normalized() if to_target.length_squared() > 0.01 else Vector3.FORWARD
+	visual_root.rotation.y = atan2(_volley_dir.x, _volley_dir.z)
+	_spawn_telegraph_lane(global_position, _volley_dir, 18.0, 6.2, TITAN_RUNE_VOLLEY_WINDUP, VisualBuilder.COL_RUNE_BLUE)
+	SoundManager.play_sfx("boss_horn", -2.5)
+
+
+func _execute_titan_rune_volley() -> void:
+	var bolt_count: int = 9 if current_phase >= 3 else 7
+	var spread_deg: float = 10.0
+	var half_span: float = float(bolt_count - 1) * 0.5
+	var origin: Vector3 = global_position + Vector3(0.0, 1.4, 0.0)
+	for i: int in range(bolt_count):
+		var angle_rad: float = deg_to_rad((float(i) - half_span) * spread_deg)
+		var bolt_dir: Vector3 = _volley_dir.rotated(Vector3.UP, angle_rad)
+		_emit_boss_projectile(origin, origin + bolt_dir * 20.0, boss_data.special_damage * 0.78, 19.5, 7.5, current_phase >= 3, false, 0.0, false, 0.0, VisualBuilder.COL_RUNE_BLUE)
+	var core: Node3D = _find_core()
+	if core != null:
+		_lob_radial_boulders(core.global_position, 3 if current_phase >= 3 else 2, 2.9, 3.4, 6.2, current_phase >= 3, false)
+	SoundManager.play_sfx("shrapnel_blast", -2.0)
+	_recovery_timer = TITAN_RECOVERY_DUR
+
+
+func _emit_radial_rune_bolts(count: int, speed: float, dmg: float, is_fire: bool) -> void:
+	var origin: Vector3 = global_position + Vector3(0.0, 1.1, 0.0)
+	for i: int in range(count):
+		var ang: float = (float(i) / float(maxi(count, 1))) * TAU
+		var dir: Vector3 = Vector3(cos(ang), 0.0, sin(ang))
+		_emit_boss_projectile(origin, origin + dir * 18.0, dmg, speed, 8.0, is_fire, false, 0.0, false, 0.0, VisualBuilder.COL_RUNE_BLUE)
 
 
 func _titan_pull_loose_parts() -> void:
-	VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, 9.0, VisualBuilder.COL_RUNE_BLUE, 0.5)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 9.0, VisualBuilder.COL_RUNE_BLUE, 0.5)
 	var pulled: int = 0
 	for node: Node in get_tree().get_nodes_in_group("loose_parts"):
 		if not is_instance_valid(node):
 			continue
 		var part: BasePart = node as BasePart
 		if part != null and part.global_position.distance_to(global_position) <= 12.0:
-			VisualBuilder.spawn_burst_particles(get_tree().current_scene, part.global_position, VisualBuilder.COL_RUNE_BLUE, 8, 5.0, 0.16)
+			if fx_parent != null:
+				VisualBuilder.spawn_burst_particles(fx_parent, part.global_position, VisualBuilder.COL_RUNE_BLUE, 8, 5.0, 0.16)
 			part.queue_free()
-			current_hp = minf(current_hp + 45.0, max_hp)
+			current_hp = minf(current_hp + 35.0, max_hp)
 			pulled += 1
-			if pulled >= 3:
+			if pulled >= 2:
 				break
-
-
-func _titan_shrapnel_burst() -> void:
-	_spawn_telegraph_circle(global_position, 9.5, 0.8)
-	var timer: SceneTreeTimer = get_tree().create_timer(0.8)
-	timer.timeout.connect(func() -> void:
-		if not is_instance_valid(self) or _is_dead:
-			return
-		SoundManager.play_sfx("shrapnel_blast", -2.0)
-		VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, 9.5, VisualBuilder.COL_RUNE_BLUE, 0.45)
-		for i: int in range(8):
-			var ang: float = (float(i) / 8.0) * TAU
-			var dir: Vector3 = Vector3(cos(ang), 0.0, sin(ang))
-			var cfg: Dictionary = {
-				"is_player": false,
-				"origin": global_position + Vector3(0.0, 1.0, 0.0),
-				"target_pos": global_position + dir * 18.0,
-				"damage": boss_data.special_damage * 0.8,
-				"speed": 18.0,
-				"knockback": 8.0,
-				"is_fire": current_phase >= 3,
-				"is_arrow": false,
-				"aoe_radius": 0.0,
-				"spawns_fire_zone": false,
-				"arc_height": 0.0,
-				"color": VisualBuilder.COL_RUNE_BLUE
-			}
-			EventBus.spawn_projectile.emit(cfg)
-	)
+	if pulled > 0:
+		_emit_boss_hp_changed()
 
 
 func _hit_player_or_parts(core: Node3D, dir: Vector3, dmg: float, is_fire: bool = false) -> void:
@@ -919,35 +1506,26 @@ func apply_impale(duration: float) -> void:
 	_impale_timer = maxf(_impale_timer, duration)
 
 
-func _is_boss_one_to_five() -> bool:
-	if boss_data == null:
-		return false
-	return boss_data.archetype == BossData.BossArchetype.HARVEST_WAGON \
-		or boss_data.archetype == BossData.BossArchetype.PYRO_CART \
-		or boss_data.archetype == BossData.BossArchetype.SHIELD_COLOSSUS \
-		or boss_data.archetype == BossData.BossArchetype.FOREST_SAW \
-		or boss_data.archetype == BossData.BossArchetype.GRANITE_BREAKER
-
-
 func apply_stun(duration: float) -> void:
 	if _is_dead or boss_data == null or duration <= 0.0:
 		return
-	if _is_boss_one_to_five():
-		if not _is_leaping:
-			_is_telegraphing = false
-			_telegraph_action = TelegraphAction.NONE
-			_telegraph_timer = 0.0
-			_is_charging = false
-			_clear_active_telegraphs()
-		_stagger_timer = maxf(_stagger_timer, duration)
-		_recovery_timer = 0.0
-		VisualBuilder.flash_node_meshes(visual_root, 0.16)
-		VisualBuilder.spawn_burst_particles(get_tree().current_scene, global_position + Vector3(0.0, STUN_STARS_HEIGHT, 0.0), VisualBuilder.COL_GOLD, 14, 7.0, 0.22)
-		if _stun_stars_pivot != null and is_instance_valid(_stun_stars_pivot):
-			_stun_stars_pivot.visible = true
-	else:
-		_stagger_timer = maxf(_stagger_timer, duration)
-		VisualBuilder.flash_node_meshes(visual_root, 0.14)
+	if not _is_leaping:
+		_is_telegraphing = false
+		_telegraph_action = TelegraphAction.NONE
+		_telegraph_timer = 0.0
+		_is_charging = false
+		_bell_beam_active_timer = 0.0
+		_salvo_targets.clear()
+		_bell_spawn_positions.clear()
+		_clear_active_telegraphs()
+	_stagger_timer = maxf(_stagger_timer, duration)
+	_recovery_timer = 0.0
+	VisualBuilder.flash_node_meshes(visual_root, 0.16)
+	var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+	if fx_parent != null:
+		VisualBuilder.spawn_burst_particles(fx_parent, global_position + Vector3(0.0, STUN_STARS_HEIGHT, 0.0), VisualBuilder.COL_GOLD, 14, 7.0, 0.22)
+	if _stun_stars_pivot != null and is_instance_valid(_stun_stars_pivot):
+		_stun_stars_pivot.visible = true
 
 
 func on_shrapnel_hit() -> void:
@@ -960,12 +1538,11 @@ func on_shrapnel_hit() -> void:
 			SoundManager.play_sfx("iron_clank", -1.0)
 			SoundManager.play_sfx("stone_crash", -2.0)
 			VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, 4.0, VisualBuilder.COL_GOLD, 0.35)
-	elif _is_boss_one_to_five():
-		if (_is_telegraphing or _is_charging) and not _is_leaping:
-			apply_stun(SHRAPNEL_INTERRUPT_STUN_DURATION)
-			SoundManager.play_sfx("stone_crash", -2.5)
-		else:
-			VisualBuilder.flash_node_meshes(visual_root, 0.12)
+	elif (_is_telegraphing or _is_charging or _bell_beam_active_timer > 0.0) and not _is_leaping:
+		apply_stun(SHRAPNEL_INTERRUPT_STUN_DURATION)
+		SoundManager.play_sfx("stone_crash", -2.5)
+	else:
+		VisualBuilder.flash_node_meshes(visual_root, 0.12)
 	_damage_pods(80.0)
 
 
@@ -1010,8 +1587,12 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO, is_fire: bool
 		if _twin_partner_ref != null and is_instance_valid(_twin_partner_ref) and not _twin_partner_ref._is_dead:
 			final_dmg *= 0.50
 
-	if boss_data.archetype == BossData.BossArchetype.IRON_TRAIN and amount >= 22.0:
-		_damage_pods(amount * 0.45)
+	if boss_data.archetype == BossData.BossArchetype.IRON_TRAIN:
+		if _exposed_core_timer > 0.0:
+			final_dmg *= IRON_CORE_VULN_MULT
+			is_crit_hit = true
+		if amount >= 22.0:
+			_damage_pods(amount * 0.45)
 
 	current_hp = maxf(current_hp - final_dmg, 0.0)
 	_knockback_vel += Vector3(knockback.x, 0.0, knockback.z) * (0.06 if was_blocked else 0.18)
@@ -1026,29 +1607,79 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO, is_fire: bool
 	EventBus.spawn_damage_number.emit(global_position + Vector3(0.0, 1.4, 0.0), final_dmg, dmg_col, (final_dmg >= 45.0 or is_crit_hit) and not was_blocked)
 
 	_update_phase()
-	EventBus.boss_hp_changed.emit(current_hp, max_hp, current_phase, boss_data.phase_count)
+	_emit_boss_hp_changed()
 
 	if current_hp <= 0.0:
 		_die()
 
 
+func _emit_boss_hp_changed() -> void:
+	if boss_data == null:
+		return
+	if boss_data.archetype == BossData.BossArchetype.TWIN_TOWERS and _twin_partner_ref != null and is_instance_valid(_twin_partner_ref) and not _twin_partner_ref._is_dead:
+		var combined_hp: float = current_hp + _twin_partner_ref.current_hp
+		var combined_max: float = max_hp + _twin_partner_ref.max_hp
+		var top_phase: int = maxi(current_phase, _twin_partner_ref.current_phase)
+		EventBus.boss_hp_changed.emit(combined_hp, combined_max, top_phase, boss_data.phase_count)
+	else:
+		EventBus.boss_hp_changed.emit(current_hp, max_hp, current_phase, boss_data.phase_count)
+
+
 func _damage_pods(dmg: float) -> void:
-	if boss_data == null or boss_data.archetype != BossData.BossArchetype.IRON_TRAIN:
+	if _is_dead or boss_data == null or boss_data.archetype != BossData.BossArchetype.IRON_TRAIN:
 		return
 	for i: int in range(_pod_hps.size()):
 		if _pod_hps[i] <= 0.0:
 			continue
-		_pod_hps[i] -= dmg
+		_pod_hps[i] = maxf(_pod_hps[i] - dmg, 0.0)
+		_refresh_pod_damage_visual(i)
 		if _pod_hps[i] <= 0.0:
+			var ppos: Vector3 = global_position + Vector3(0.0, 1.2, 0.0)
 			if i < _pod_nodes.size() and is_instance_valid(_pod_nodes[i]):
-				var ppos: Vector3 = _pod_nodes[i].global_position
+				ppos = _pod_nodes[i].global_position
 				_pod_nodes[i].visible = false
-				VisualBuilder.spawn_burst_particles(get_tree().current_scene, ppos, VisualBuilder.COL_GOLD, 16, 8.0, 0.24)
-				var ballista_res: PartData = load(BALLISTA_PART_PATH) as PartData
-				if ballista_res != null:
-					EventBus.spawn_loose_part.emit(ballista_res, ppos, Vector3(randf_range(-4.0, 4.0), 0.0, randf_range(-4.0, 4.0)))
-			current_hp = maxf(current_hp - 180.0, 10.0)
+			var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+			if fx_parent != null:
+				VisualBuilder.spawn_shockwave_ring(fx_parent, ppos, 4.8, VisualBuilder.COL_FIRE_ORANGE, 0.42)
+				VisualBuilder.spawn_burst_particles(fx_parent, ppos, VisualBuilder.COL_GOLD, 22, 9.5, 0.28)
+				VisualBuilder.spawn_debris_chunks(fx_parent, ppos, MedievalMaterials.MatType.DARK_OAK, 12, 8.0)
+			SoundManager.play_sfx("powder_boom", -1.0)
+			SoundManager.play_sfx("iron_clank", -2.0)
+			EventBus.request_hit_stop.emit(0.04)
+			EventBus.request_screen_shake.emit(0.52, 0.28)
+			var ballista_res: PartData = load(BALLISTA_PART_PATH) as PartData
+			if ballista_res != null:
+				EventBus.spawn_loose_part.emit(ballista_res, ppos, Vector3(randf_range(-4.0, 4.0), 0.0, randf_range(-4.0, 4.0)))
+			current_hp = maxf(current_hp - IRON_POD_BREAK_BOSS_DMG, 10.0)
+			EventBus.spawn_damage_number.emit(ppos + Vector3(0.0, 1.2, 0.0), IRON_POD_BREAK_BOSS_DMG, VisualBuilder.COL_GOLD, true)
+			_exposed_core_timer = IRON_CORE_EXPOSED_DUR
+			apply_stun(IRON_POD_BREAK_STUN)
+			_update_phase()
+			_emit_boss_hp_changed()
 		break
+
+
+func _refresh_pod_damage_visual(pod_idx: int) -> void:
+	if pod_idx < 0 or pod_idx >= _pod_mat_entries.size():
+		return
+	var dmg_ratio: float = 1.0 - clampf(_pod_hps[pod_idx] / IRON_POD_MAX_HP, 0.0, 1.0)
+	var entries: Array = _pod_mat_entries[pod_idx]
+	for raw_entry: Variant in entries:
+		if not (raw_entry is Dictionary):
+			continue
+		var entry: Dictionary = raw_entry as Dictionary
+		var raw_mat: Variant = entry.get("mat", null)
+		if not is_instance_valid(raw_mat):
+			continue
+		var mat: StandardMaterial3D = raw_mat as StandardMaterial3D
+		if mat == null:
+			continue
+		var orig_col: Color = entry.get("orig_color", VisualBuilder.COL_OAK) as Color
+		mat.albedo_color = orig_col.lerp(Color(0.14, 0.10, 0.09, 1.0), dmg_ratio * 0.85)
+		if dmg_ratio > 0.45:
+			mat.emission_enabled = true
+			mat.emission = VisualBuilder.COL_FIRE_ORANGE
+			mat.emission_energy_multiplier = (dmg_ratio - 0.45) * 2.4
 
 
 func _update_phase() -> void:
@@ -1062,12 +1693,15 @@ func _update_phase() -> void:
 		current_phase = 2 if ratio <= 0.50 else 1
 
 	if current_phase > prev_phase:
+		if boss_data.archetype == BossData.BossArchetype.RUNE_TITAN and current_phase >= 3:
+			_is_enraged = true
 		VisualBuilder.flash_node_meshes(visual_root, 0.16)
-		VisualBuilder.spawn_shockwave_ring(get_tree().current_scene, global_position, 5.5, boss_data.accent_color, 0.45)
-		VisualBuilder.spawn_burst_particles(get_tree().current_scene, global_position + Vector3(0.0, 1.5, 0.0), boss_data.accent_color, 18, 8.0, 0.24)
+		var fx_parent: Node = get_tree().current_scene if get_tree() != null else null
+		if fx_parent != null:
+			VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 5.5, boss_data.accent_color, 0.45)
+			VisualBuilder.spawn_burst_particles(fx_parent, global_position + Vector3(0.0, 1.5, 0.0), boss_data.accent_color, 18, 8.0, 0.24)
 		SoundManager.play_sfx("boss_horn", -2.5)
-		if _is_boss_one_to_five():
-			_special_timer = minf(_special_timer, 1.0)
+		_special_timer = minf(_special_timer, 1.0)
 
 
 func _process_burn(delta: float) -> void:
@@ -1078,7 +1712,7 @@ func _process_burn(delta: float) -> void:
 	if _burn_tick >= 0.5:
 		_burn_tick = 0.0
 		current_hp = maxf(current_hp - 4.0, 0.0)
-		EventBus.boss_hp_changed.emit(current_hp, max_hp, current_phase, boss_data.phase_count)
+		_emit_boss_hp_changed()
 		if current_hp <= 0.0:
 			_die()
 
@@ -1091,6 +1725,10 @@ func _die() -> void:
 	_telegraph_action = TelegraphAction.NONE
 	_is_charging = false
 	_is_leaping = false
+	_bell_beam_active_timer = 0.0
+	_exposed_core_timer = 0.0
+	_salvo_targets.clear()
+	_bell_spawn_positions.clear()
 	_clear_active_telegraphs()
 
 	if _tether_mesh != null and is_instance_valid(_tether_mesh):
@@ -1108,6 +1746,9 @@ func _die() -> void:
 	var bname: String = boss_data.boss_name if boss_data != null else "Boss"
 	remove_from_group("bosses")
 	remove_from_group("enemies")
+	if boss_data != null and boss_data.archetype == BossData.BossArchetype.TWIN_TOWERS:
+		if _twin_partner_ref != null and is_instance_valid(_twin_partner_ref) and not _twin_partner_ref._is_dead:
+			_twin_partner_ref._on_twin_partner_died()
 	EventBus.boss_defeated.emit(bname)
 	queue_free()
 
