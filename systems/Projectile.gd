@@ -62,11 +62,13 @@ func _ready() -> void:
 	monitorable = false
 
 	if is_player_projectile:
+		add_to_group("player_projectiles")
 		collision_layer = LAYER_PLAYER_PROJECTILES
 		collision_mask = LAYER_WORLD | LAYER_ENEMIES
 	else:
+		add_to_group("enemy_projectiles")
 		collision_layer = LAYER_ENEMY_PROJECTILES
-		collision_mask = LAYER_WORLD | LAYER_PLAYER_CORE | LAYER_ATTACHED_PARTS
+		collision_mask = LAYER_PLAYER_CORE | LAYER_ATTACHED_PARTS
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var sphere: SphereShape3D = SphereShape3D.new()
@@ -254,6 +256,14 @@ func _detonate(pos: Vector3) -> void:
 				var kb_dir: Vector3 = core_delta.normalized() if core_delta.length_squared() > 0.01 else Vector3.FORWARD
 				core.call("take_damage", damage * 0.75, kb_dir * knockback_force)
 
+	_cleanup_and_free()
+
+
+func destroy_as_intercepted() -> void:
+	if _has_impacted:
+		return
+	_has_impacted = true
+	VisualBuilder.spawn_burst_particles(get_parent(), global_position, VisualBuilder.COL_RUNE_BLUE, 6, 4.5, 0.14)
 	_cleanup_and_free()
 
 
