@@ -13,6 +13,23 @@ const GARRISON_AGGRO_RADIUS: float = 34.0
 const LANCER_TELEGRAPH_TIME: float = 0.42
 const LANCER_CHARGE_TIME: float = 0.65
 const LANCER_CHARGE_TRIGGER_DIST: float = 8.5
+const BANNER_AURA_RADIUS: float = 9.5
+const BANNER_AURA_INTERVAL: float = 0.38
+
+enum EnemyRole {
+	STANDARD = 0,
+	MILITIA = 1,
+	SHIELDWALL = 2,
+	BANNER_BEARER = 3
+}
+
+const RARE_BANNER_DROP_PATHS: Array[String] = [
+	"res://parts/resources/iron_ram.tres",
+	"res://parts/resources/rune_crystal.tres",
+	"res://parts/resources/powder_barrel.tres",
+	"res://parts/resources/catapult.tres",
+	"res://parts/resources/windmill_blade.tres"
+]
 
 const DROP_PART_PATHS: Array[String] = [
 	"res://parts/resources/wood_palisade.tres",
@@ -62,6 +79,19 @@ var _hp_fill_mesh: MeshInstance3D = null
 var _hp_fill_mat: StandardMaterial3D = null
 var _fire_particles: CPUParticles3D = null
 
+var enemy_role: int = EnemyRole.STANDARD
+var _core_ref: Node3D = null
+var _cached_shield_part: BasePart = null
+var _part_scan_timer: float = 0.0
+var _sep_timer: float = 0.0
+var _sep_cursor: int = 0
+var _sep_vel: Vector3 = Vector3.ZERO
+var _banner_buff_timer: float = 0.0
+var _banner_aura_timer: float = 0.0
+var _vortex_timer: float = 0.0
+var _vortex_pull_vec: Vector3 = Vector3.ZERO
+var _role_knockback_bonus: float = 0.0
+
 
 func configure(data: EnemyData, hp_scale: float = 1.0, dmg_scale: float = 1.0) -> void:
 	enemy_data = data
@@ -71,6 +101,25 @@ func configure(data: EnemyData, hp_scale: float = 1.0, dmg_scale: float = 1.0) -
 	if enemy_data != null:
 		max_hp_scaled = enemy_data.max_hp * hp_scale
 		current_hp = max_hp_scaled
+
+
+func configure_role(role: int) -> void:
+	enemy_role = role
+	if enemy_data == null:
+		return
+	match enemy_role:
+		EnemyRole.MILITIA:
+			max_hp_scaled *= 0.56
+			current_hp = max_hp_scaled
+			damage_mult *= 0.68
+		EnemyRole.SHIELDWALL:
+			max_hp_scaled *= 1.55
+			current_hp = max_hp_scaled
+			_role_knockback_bonus = 0.42
+		EnemyRole.BANNER_BEARER:
+			max_hp_scaled *= 1.75
+			current_hp = max_hp_scaled
+			_role_knockback_bonus = 0.25
 
 
 func configure_garrison(anchor: Vector3, patrol_radius: float = 12.0, is_elite: bool = false) -> void:
@@ -89,21 +138,100 @@ func configure_garrison(anchor: Vector3, patrol_radius: float = 12.0, is_elite: 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_part_scan_timer = randf_range(0.0, 0.14)
+	_sep_timer = randf_range(0.0, 0.18)
+	_banner_aura_timer = randf_range(0.05, BANNER_AURA_INTERVAL)
+	_sep_cursor = randi() % 16
 	if enemy_data != null:
 		if max_hp_scaled <= 0.0:
 			max_hp_scaled = enemy_data.max_hp
 			current_hp = max_hp_scaled
 		VisualBuilder.build_enemy_visual(visual_root, enemy_data)
+		_apply_role_visual()
 		if _is_elite:
 			_apply_elite_visual()
 		var cyl: CylinderShape3D = CylinderShape3D.new()
-		cyl.radius = enemy_data.collision_radius * (1.25 if _is_elite else 1.0)
+		var role_rad_scale: float = 0.85 if enemy_role == EnemyRole.MILITIA else 1.0
+		cyl.radius = enemy_data.collision_radius * role_rad_scale * (1.25 if _is_elite else 1.0)
 		cyl.height = 1.8 if _is_elite else 1.6
 		collision_shape.shape = cyl
 		_attack_timer = randf_range(0.2, 0.7)
 
 	_build_hp_bar()
 	_build_fire_particles()
+
+
+func _apply_role_visual() -> void:
+	if visual_root == null or not is_instance_valid(visual_root):
+		return
+	match enemy_role:
+		EnemyRole.MILITIA:
+			visual_root.scale = Vector3(0.84, 0.84, 0.84)
+		EnemyRole.SHIELDWALL:
+			visual_root.scale = Vector3(1.08, 1.04, 1.08)
+			var tower_shield: MeshInstance3D = MeshInstance3D.new()
+			var sbox: BoxMesh = BoxMesh.new()
+			sbox.size = Vector3(0.82, 1.12, 0.11)
+			tower_shield.mesh = sbox
+			tower_shield.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+			tower_shield.position = Vector3(0.0, 0.78, 0.44)
+			tower_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual_root.add_child(tower_shield)
+			var trim: MeshInstance3D = MeshInstance3D.new()
+			var tbox: BoxMesh = BoxMesh.new()
+			tbox.size = Vector3(0.64, 0.92, 0.13)
+			trim.mesh = tbox
+			trim.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+			trim.position = Vector3(0.0, 0.78, 0.44)
+			trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual_root.add_child(trim)
+		EnemyRole.BANNER_BEARER:
+			visual_root.scale = Vector3(1.14, 1.14, 1.14)
+			var pole: MeshInstance3D = MeshInstance3D.new()
+			var pm: CylinderMesh = CylinderMesh.new()
+			pm.top_radius = 0.04
+			pm.bottom_radius = 0.05
+			pm.height = 3.2
+			pm.radial_segments = 6
+			pole.mesh = pm
+			pole.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+			pole.position = Vector3(0.28, 1.85, -0.18)
+			pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual_root.add_child(pole)
+
+			var flag: MeshInstance3D = MeshInstance3D.new()
+			var fplane: PlaneMesh = PlaneMesh.new()
+			fplane.size = Vector2(0.95, 1.35)
+			fplane.subdivide_width = 4
+			fplane.subdivide_depth = 4
+			flag.mesh = fplane
+			var banner_shader: Shader = load("res://shaders/banner_wave.gdshader") as Shader
+			if banner_shader != null:
+				var smat: ShaderMaterial = ShaderMaterial.new()
+				smat.shader = banner_shader
+				smat.set_shader_parameter("cloth_color", Vector3(0.76, 0.14, 0.12))
+				smat.set_shader_parameter("trim_color", Vector3(0.92, 0.72, 0.22))
+				smat.set_shader_parameter("wave_speed", 3.6)
+				smat.set_shader_parameter("wave_amp", 0.11)
+				flag.material_override = smat
+			else:
+				flag.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
+			flag.position = Vector3(0.28, 2.75, -0.66)
+			flag.rotation_degrees = Vector3(90.0, 90.0, 0.0)
+			flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual_root.add_child(flag)
+
+			var aura_ring: MeshInstance3D = MeshInstance3D.new()
+			var ring_mesh: CylinderMesh = CylinderMesh.new()
+			ring_mesh.top_radius = 1.6
+			ring_mesh.bottom_radius = 1.6
+			ring_mesh.height = 0.04
+			ring_mesh.radial_segments = 16
+			aura_ring.mesh = ring_mesh
+			aura_ring.material_override = VisualBuilder.make_material(Color(0.95, 0.58, 0.16, 1.0), 1.4, 0.0, 0.5)
+			aura_ring.position = Vector3(0.0, 0.06, 0.0)
+			aura_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual_root.add_child(aura_ring)
 
 
 func _apply_elite_visual() -> void:
@@ -171,9 +299,20 @@ func _physics_process(delta: float) -> void:
 	if _is_dead or enemy_data == null:
 		return
 
-	_attack_timer = maxf(_attack_timer - delta, 0.0)
+	var cadence_mult: float = 1.22 if _banner_buff_timer > 0.0 else 1.0
+	_attack_timer = maxf(_attack_timer - delta * cadence_mult, 0.0)
 	_impale_timer = maxf(_impale_timer - delta, 0.0)
+	_banner_buff_timer = maxf(_banner_buff_timer - delta, 0.0)
+	_vortex_timer = maxf(_vortex_timer - delta, 0.0)
+	_part_scan_timer = maxf(_part_scan_timer - delta, 0.0)
+	_sep_timer = maxf(_sep_timer - delta, 0.0)
 	_process_burn(delta)
+
+	if enemy_role == EnemyRole.BANNER_BEARER:
+		_banner_aura_timer -= delta
+		if _banner_aura_timer <= 0.0:
+			_banner_aura_timer = BANNER_AURA_INTERVAL
+			_emit_banner_buff_aura()
 
 	var core: Node3D = _find_core()
 	if core == null:
@@ -199,6 +338,10 @@ func _physics_process(delta: float) -> void:
 				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(patrol_vel.x, patrol_vel.z), minf(delta * 6.0, 1.0))
 			return
 
+	if _sep_timer <= 0.0:
+		_sep_timer = 0.18
+		_update_swarm_separation()
+
 	var move_vel: Vector3 = Vector3.ZERO
 
 	if enemy_data.enemy_type == EnemyData.EnemyType.LANCER:
@@ -208,9 +351,26 @@ func _physics_process(delta: float) -> void:
 	else:
 		move_vel = _update_melee_ai(dist_to_core, dir_to_core, core)
 
+	var role_speed_mult: float = 1.0
+	if enemy_role == EnemyRole.MILITIA:
+		role_speed_mult = 1.14
+	elif enemy_role == EnemyRole.SHIELDWALL:
+		role_speed_mult = 0.88
+	elif enemy_role == EnemyRole.BANNER_BEARER:
+		role_speed_mult = 1.04
+	if _banner_buff_timer > 0.0:
+		role_speed_mult *= 1.25
+	if _vortex_timer > 0.0:
+		role_speed_mult *= 0.45
+
 	_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, minf(delta * KNOCKBACK_DECAY, 1.0))
 	var impale_scale: float = 0.30 if _impale_timer > 0.0 else 1.0
-	velocity = Vector3(move_vel.x * impale_scale + _knockback_vel.x, 0.0, move_vel.z * impale_scale + _knockback_vel.z)
+	var pull_vel: Vector3 = _vortex_pull_vec if _vortex_timer > 0.0 else Vector3.ZERO
+	velocity = Vector3(
+		move_vel.x * role_speed_mult * impale_scale + _knockback_vel.x + _sep_vel.x + pull_vel.x,
+		0.0,
+		move_vel.z * role_speed_mult * impale_scale + _knockback_vel.z + _sep_vel.z + pull_vel.z
+	)
 	move_and_slide()
 
 	var world_bound: float = _get_world_bound()
@@ -222,6 +382,61 @@ func _physics_process(delta: float) -> void:
 	if look_dir.length_squared() > 0.01:
 		var target_yaw: float = atan2(look_dir.x, look_dir.z)
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, minf(delta * 10.0, 1.0))
+
+
+func apply_banner_buff(duration: float = 1.6) -> void:
+	_banner_buff_timer = maxf(_banner_buff_timer, duration)
+
+
+func apply_vortex_slow(duration: float, pull_vec: Vector3) -> void:
+	_vortex_timer = maxf(_vortex_timer, duration)
+	_vortex_pull_vec = Vector3(pull_vec.x, 0.0, pull_vec.z)
+
+
+func _emit_banner_buff_aura() -> void:
+	var parent_node: Node = get_parent()
+	if parent_node == null:
+		return
+	var rad_sq: float = BANNER_AURA_RADIUS * BANNER_AURA_RADIUS
+	for child: Node in parent_node.get_children():
+		if child == self or not is_instance_valid(child):
+			continue
+		var ally: BaseEnemy = child as BaseEnemy
+		if ally == null or ally._is_dead:
+			continue
+		var dx: float = ally.global_position.x - global_position.x
+		var dz: float = ally.global_position.z - global_position.z
+		if (dx * dx + dz * dz) <= rad_sq:
+			ally.apply_banner_buff(1.6)
+
+
+func _update_swarm_separation() -> void:
+	_sep_vel = Vector3.ZERO
+	var parent_node: Node = get_parent()
+	if parent_node == null:
+		return
+	var count: int = parent_node.get_child_count()
+	if count <= 1:
+		return
+	var checks: int = mini(count, 10)
+	var accum: Vector3 = Vector3.ZERO
+	for k: int in range(checks):
+		var idx: int = (_sep_cursor + k) % count
+		var sibling: Node = parent_node.get_child(idx)
+		if sibling == self or not is_instance_valid(sibling):
+			continue
+		var other: Node3D = sibling as Node3D
+		if other == null:
+			continue
+		var dx: float = global_position.x - other.global_position.x
+		var dz: float = global_position.z - other.global_position.z
+		var dsq: float = dx * dx + dz * dz
+		if dsq > 0.001 and dsq < 2.25:
+			var push: float = (1.5 - sqrt(dsq)) / 1.5
+			accum.x += dx * push * 2.2
+			accum.z += dz * push * 2.2
+	_sep_cursor = (_sep_cursor + checks) % count
+	_sep_vel = accum.limit_length(2.4)
 
 
 func _get_world_bound() -> float:
@@ -338,9 +553,21 @@ func _fire_ranged_attack(target_pos: Vector3) -> void:
 
 
 func _find_blocking_attached_part() -> BasePart:
+	if _part_scan_timer > 0.0:
+		if _cached_shield_part != null and is_instance_valid(_cached_shield_part):
+			var cdx: float = _cached_shield_part.global_position.x - global_position.x
+			var cdz: float = _cached_shield_part.global_position.z - global_position.z
+			if (cdx * cdx + cdz * cdz) < 6.5:
+				return _cached_shield_part
+		_cached_shield_part = null
+		return null
+	_part_scan_timer = 0.14
 	var best_part: BasePart = null
 	var best_dist_sq: float = 4.8
-	for node: Node in get_tree().get_nodes_in_group("attached_parts"):
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	for node: Node in tree.get_nodes_in_group("attached_parts"):
 		if not is_instance_valid(node):
 			continue
 		var part: BasePart = node as BasePart
@@ -352,14 +579,23 @@ func _find_blocking_attached_part() -> BasePart:
 		if dist_sq < best_dist_sq:
 			best_dist_sq = dist_sq
 			best_part = part
+	_cached_shield_part = best_part
 	return best_part
 
 
 func _find_core() -> Node3D:
-	var cores: Array[Node] = get_tree().get_nodes_in_group("player_core")
+	if _core_ref != null and is_instance_valid(_core_ref):
+		return _core_ref
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	var cores: Array[Node] = tree.get_nodes_in_group("player_core")
 	if cores.is_empty():
 		return null
-	return cores[0] as Node3D
+	var node: Node = cores[0]
+	if is_instance_valid(node):
+		_core_ref = node as Node3D
+	return _core_ref
 
 
 func _process_burn(delta: float) -> void:
@@ -383,7 +619,7 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO, is_fire: bool
 		return
 	_is_aggro = true
 	current_hp -= amount
-	var resist: float = enemy_data.knockback_resistance if enemy_data != null else 0.0
+	var resist: float = clampf((enemy_data.knockback_resistance if enemy_data != null else 0.0) + _role_knockback_bonus, 0.0, 0.88)
 	_knockback_vel += Vector3(knockback.x, 0.0, knockback.z) * (1.0 - resist)
 
 	if is_fire:
@@ -420,13 +656,23 @@ func _die() -> void:
 	VisualBuilder.spawn_burst_particles(get_tree().current_scene, death_pos, col, 14, 7.0, 0.2)
 
 	var xp_amt: int = enemy_data.xp_value if enemy_data != null else 8
-	if _is_elite:
+	if enemy_role == EnemyRole.MILITIA:
+		xp_amt = maxi(int(round(float(xp_amt) * 0.6)), 3)
+	elif enemy_role == EnemyRole.BANNER_BEARER:
+		xp_amt *= 3
+	elif _is_elite:
 		xp_amt *= 3
 	EventBus.spawn_rune_shard.emit(death_pos, xp_amt)
 
 	var drop_chance: float = ELITE_PART_DROP_CHANCE if _is_elite else PART_DROP_CHANCE
+	if enemy_role == EnemyRole.BANNER_BEARER:
+		drop_chance = 1.0
+	elif enemy_role == EnemyRole.MILITIA:
+		drop_chance = 0.16
 	if randf() <= drop_chance:
 		var chosen_path: String = DROP_PART_PATHS[randi() % DROP_PART_PATHS.size()]
+		if enemy_role == EnemyRole.BANNER_BEARER:
+			chosen_path = RARE_BANNER_DROP_PATHS[randi() % RARE_BANNER_DROP_PATHS.size()]
 		var part_res: PartData = load(chosen_path) as PartData
 		if part_res != null:
 			var angle: float = randf() * TAU
