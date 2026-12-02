@@ -44,7 +44,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="MainPanel" type="PanelContainer" parent="UI/Center"]
-custom_minimum_size = Vector2(440, 310)
+custom_minimum_size = Vector2(500, 320)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="UI/Center/MainPanel"]
@@ -82,7 +82,7 @@ text = "Spiel beenden"
 
 [node name="MissionSelectPanel" type="PanelContainer" parent="UI/Center"]
 visible = false
-custom_minimum_size = Vector2(820, 560)
+custom_minimum_size = Vector2(980, 610)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="UI/Center/MissionSelectPanel"]
@@ -112,10 +112,11 @@ text = "Zurueck"
 [node name="Scroll" type="ScrollContainer" parent="UI/Center/MissionSelectPanel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
 [node name="MissionGrid" type="GridContainer" parent="UI/Center/MissionSelectPanel/VBox/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 14
-theme_override_constants/v_separation = 12
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 14
 columns = 2

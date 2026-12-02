@@ -42,3 +42,8 @@
 | 38/50 | Materialspezifische Splitter & Dual-Torus-Schockwellen | `VisualBuilder.gd`: Holzsplitter, Steinkeile, Metallfunken, Glut-Burst & weiche Dual-Ring-Schockwellen | `camps=10`, `log_err=0` | PASS |
 | 39/50 | Warme PCM-Huellkurven & Polyphonie-Limiter | `SoundManager.gd`: Cosine-Attack/Release, Warm-Hall-DSP, `8`-Stimmen-Limiter & Prioritaets-Ducking | `log_err=0`, `log_warn=0` | PASS |
 | 40/50 | Neue Salvo-/Nova-/LowHP-/Tribok-Sounds | `SoundManager.gd`: Neue prozedurale Cues (`salvo_fire`, `nova_blast`, `low_hp_pulse`, `trebuchet_merge`) | `shrapnel=2`, `synergies=3`, `log_err=0` | PASS |
+| 41/50 | 3D-Diorama-Kameraschwung & Missionskarten | `MainMenu.tscn/.gd`: Sanfter Kamera-Orbit, 10 detailreiche Missionskarten (Biom/Boss/Status-Badge) & Audio-Feedback | `SCENE_OK MainMenu`, `log_err=0` | PASS |
+| 42/50 | Responsives HUD & Boss-Phasen-Marker | `HUD.tscn/.gd`: Nicht-ueberlappende Anker, Boss-HP-Phasenticks (50% bzw. 34%/67%) & dynamische Phasenfarben | `SCENE_OK MainArena`, `bosses=10`, `log_err=0` | PASS |
+| 43/50 | Mission-1 Onboarding & Upgrade-Hotkeys 1/2/3 | `HUD.tscn/.gd`: Auto-ausblendender Steuerungs-Toast in Mission 1 + Tastenkuerzel `[1]`/`[2]`/`[3]` fuer Level-Up-Karten | `parts=7`, `synergies=3`, `log_err=0` | PASS |
+| 44/50 | Pause-, Sieg- & Niederlage-Overlays | `HUD.tscn/.gd`: Konsistentes Button-Styling, Sieg-Wiederholung, Focus-Steuerung & sicherer Pause/TimeScale-Reset | `shrapnel=2`, `log_err=0` | PASS |
+| 45/50 | Atomare Savegame-Persistenz & Schema-Guards | `MissionManager.gd`: Schema-Validierung, Korruptions-Fallback & atomares `user://savegame.json`-Speichern | `savegame=true`, `step_ms=0.157`, `log_err=0` | PASS |
