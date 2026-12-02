@@ -91,6 +91,7 @@ var _banner_aura_timer: float = 0.0
 var _vortex_timer: float = 0.0
 var _vortex_pull_vec: Vector3 = Vector3.ZERO
 var _role_knockback_bonus: float = 0.0
+var _stun_timer: float = 0.0
 
 
 func configure(data: EnemyData, hp_scale: float = 1.0, dmg_scale: float = 1.0) -> void:
@@ -302,11 +303,22 @@ func _physics_process(delta: float) -> void:
 	var cadence_mult: float = 1.22 if _banner_buff_timer > 0.0 else 1.0
 	_attack_timer = maxf(_attack_timer - delta * cadence_mult, 0.0)
 	_impale_timer = maxf(_impale_timer - delta, 0.0)
+	_stun_timer = maxf(_stun_timer - delta, 0.0)
 	_banner_buff_timer = maxf(_banner_buff_timer - delta, 0.0)
 	_vortex_timer = maxf(_vortex_timer - delta, 0.0)
 	_part_scan_timer = maxf(_part_scan_timer - delta, 0.0)
 	_sep_timer = maxf(_sep_timer - delta, 0.0)
 	_process_burn(delta)
+
+	if _stun_timer > 0.0:
+		_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, minf(delta * KNOCKBACK_DECAY, 1.0))
+		velocity = Vector3(_knockback_vel.x, 0.0, _knockback_vel.z)
+		move_and_slide()
+		var sbound: float = _get_world_bound()
+		global_position.x = clampf(global_position.x, -sbound, sbound)
+		global_position.z = clampf(global_position.z, -sbound, sbound)
+		global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
+		return
 
 	if enemy_role == EnemyRole.BANNER_BEARER:
 		_banner_aura_timer -= delta
@@ -391,6 +403,13 @@ func apply_banner_buff(duration: float = 1.6) -> void:
 func apply_vortex_slow(duration: float, pull_vec: Vector3) -> void:
 	_vortex_timer = maxf(_vortex_timer, duration)
 	_vortex_pull_vec = Vector3(pull_vec.x, 0.0, pull_vec.z)
+
+
+func apply_stun(duration: float) -> void:
+	_stun_timer = maxf(_stun_timer, duration)
+	_lancer_state = 0
+	if visual_root != null and is_instance_valid(visual_root):
+		VisualBuilder.flash_node_meshes(visual_root, 0.14)
 
 
 func _emit_banner_buff_aura() -> void:

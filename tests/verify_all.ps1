@@ -91,6 +91,52 @@ foreach ($pair in $pairs) {
 	}
 }
 
+$ebPath = Join-Path $root "autoload\EventBus.gd"
+if (Test-Path $ebPath) {
+	$ebTxt = Get-Content $ebPath -Raw -Encoding UTF8
+	$ebSigs = @{}
+	foreach ($sm in [regex]::Matches($ebTxt, 'signal\s+(\w+)\s*\(([^)]*)\)')) {
+		$pStr = $sm.Groups[2].Value.Trim()
+		$ebSigs[$sm.Groups[1].Value] = if ($pStr -eq '') { 0 } else { ($pStr -split ',').Count }
+	}
+	foreach ($f in ($files | Where-Object { $_.Extension -eq ".gd" })) {
+		$rel = $f.FullName.Substring($root.Length + 1).Replace("\", "/")
+		$gdLines = Get-Content $f.FullName -Encoding UTF8
+		for ($li = 0; $li -lt $gdLines.Count; $li++) {
+			$line = $gdLines[$li]
+			foreach ($em in [regex]::Matches($line, 'EventBus\.(\w+)\.(emit|connect|disconnect|is_connected)\s*\(')) {
+				$sname = $em.Groups[1].Value
+				$op = $em.Groups[2].Value
+				if (-not $ebSigs.ContainsKey($sname)) {
+					$errors += "Unknown EventBus signal in ${rel}:$($li + 1) -> EventBus.$sname.$op"
+				} elseif ($op -eq "emit") {
+					$startIdx = $em.Index + $em.Length
+					$depth = 1; $commas = 0; $hasContent = $false; $inStr = $false; $quoteCh = [char]0
+					for ($ci = $startIdx; $ci -lt $line.Length -and $depth -gt 0; $ci++) {
+						$ch = $line[$ci]
+						if ($inStr) {
+							if ($ch -eq '\' -and ($ci + 1) -lt $line.Length) { $ci++; continue }
+							if ($ch -eq $quoteCh) { $inStr = $false }
+							continue
+						}
+						if ($ch -eq '"' -or $ch -eq "'") { $inStr = $true; $quoteCh = $ch; $hasContent = $true; continue }
+						if ($ch -eq '(' -or $ch -eq '[' -or $ch -eq '{') { $depth++; $hasContent = $true }
+						elseif ($ch -eq ')' -or $ch -eq ']' -or $ch -eq '}') { $depth-- }
+						elseif ($ch -eq ',' -and $depth -eq 1) { $commas++ }
+						elseif ($ch -notmatch '\s') { $hasContent = $true }
+					}
+					if ($depth -eq 0) {
+						$actual = if ($hasContent) { $commas + 1 } else { 0 }
+						if ($actual -ne $ebSigs[$sname]) {
+							$errors += "EventBus.$sname.emit arity mismatch in ${rel}:$($li + 1) (expected $($ebSigs[$sname]), got $actual)"
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 if ($errors.Count -gt 0) {
 	Write-Output "STATIC_FAIL ($($errors.Count)):"
 	$errors | ForEach-Object { Write-Output " - $_" }

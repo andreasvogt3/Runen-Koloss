@@ -161,21 +161,42 @@ func _draw() -> void:
 	if tree != null:
 		# Zerstoerbare Gebaeude
 		for camp: Node in tree.get_nodes_in_group("destructible_camps"):
-			if not is_instance_valid(camp) or not (camp is Node3D):
+			if not is_instance_valid(camp) or not (camp is Node3D) or camp.is_in_group("world_hazards"):
 				continue
 			var c3: Node3D = camp as Node3D
 			var cp: Vector2 = _world_to_map(Vector2(c3.global_position.x, c3.global_position.z), player_xz, center, inner_r)
 			if cp.distance_to(center) <= inner_r - 3.0:
 				draw_circle(cp, 2.2, Color(0.86, 0.68, 0.36, 0.78))
 
-		# Gegner
+		# Interaktive Welt-Fallen (Pulverfaesser, Rollstaemme, Barrikaden) als Rauten
+		for hz: Node in tree.get_nodes_in_group("world_hazards"):
+			if not is_instance_valid(hz) or not (hz is Node3D):
+				continue
+			var h3: Node3D = hz as Node3D
+			var hp: Vector2 = _world_to_map(Vector2(h3.global_position.x, h3.global_position.z), player_xz, center, inner_r)
+			if hp.distance_to(center) > inner_r - 3.0:
+				continue
+			var htype: int = int(hz.get("hazard_type")) if ("hazard_type" in hz) else 0
+			var hcol: Color = Color(1.0, 0.44, 0.14, 0.95) if htype == 0 else (Color(0.95, 0.72, 0.24, 0.92) if htype == 1 else Color(0.72, 0.64, 0.52, 0.90))
+			var hr: float = 3.2
+			var diamond: PackedVector2Array = PackedVector2Array([
+				hp + Vector2(0.0, -hr), hp + Vector2(hr, 0.0), hp + Vector2(0.0, hr), hp + Vector2(-hr, 0.0)
+			])
+			draw_colored_polygon(diamond, hcol)
+			draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color(0.08, 0.06, 0.05, 0.95), 1.0, true)
+
+		# Gegner (Bannertraeger gold-umrandet)
 		for en: Node in tree.get_nodes_in_group("enemies"):
 			if not is_instance_valid(en) or not (en is Node3D):
 				continue
 			var e3: Node3D = en as Node3D
 			var ep: Vector2 = _world_to_map(Vector2(e3.global_position.x, e3.global_position.z), player_xz, center, inner_r)
 			if ep.distance_to(center) <= inner_r - 3.0:
-				draw_circle(ep, 2.1, Color(0.95, 0.28, 0.25, 0.85))
+				if en is BaseEnemy and (en as BaseEnemy).enemy_role == BaseEnemy.EnemyRole.BANNER_BEARER:
+					draw_circle(ep, 3.2, Color(0.98, 0.80, 0.22, 0.95))
+					draw_circle(ep, 2.2, Color(0.96, 0.24, 0.20, 0.95))
+				else:
+					draw_circle(ep, 2.1, Color(0.95, 0.28, 0.25, 0.85))
 
 	# POIs (inkl. Festungen & Runen-Schreine)
 	for poi_key: Variant in _pois.keys():

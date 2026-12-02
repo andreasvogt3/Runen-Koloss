@@ -210,10 +210,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -566.0
-offset_top = 16.0
-offset_right = -218.0
-offset_bottom = 172.0
+offset_left = -268.0
+offset_top = 220.0
+offset_right = -14.0
+offset_bottom = 382.0
 grow_horizontal = 0
 mouse_filter = 2
 
@@ -237,6 +237,7 @@ text = "Festungen: 0 / 0"
 [node name="SynergiesLabel" type="Label" parent="RootControl/TopRightPanel/VBox"]
 layout_mode = 2
 text = "Steine: 0/10 | Speere: 0/2 | Brand: 0 | Tribok: 0"
+autowrap_mode = 2
 
 [node name="MinimapPanel" type="PanelContainer" parent="RootControl"]
 layout_mode = 1

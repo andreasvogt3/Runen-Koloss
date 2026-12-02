@@ -117,6 +117,9 @@ var _total_shards: int = 0
 var _boss_phase_count: int = 0
 var _is_transitioning: bool = false
 var _current_mission_label_text: String = ""
+var _slot_style_locked: StyleBoxFlat = null
+var _slot_style_cooling: StyleBoxFlat = null
+var _slot_style_ready_map: Dictionary = {}
 
 
 func _ready() -> void:
@@ -255,6 +258,11 @@ func _apply_medieval_styles() -> void:
 	controls_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.1, 0.12, 0.78), Color(0.45, 0.5, 0.55, 0.55)))
 
 	var slot_style: StyleBoxFlat = _make_button_style(Color(0.12, 0.14, 0.18, 0.94), Color(0.42, 0.48, 0.56, 0.75), 1)
+	_slot_style_locked = _make_button_style(Color(0.10, 0.11, 0.14, 0.88), Color(0.34, 0.37, 0.42, 0.65), 1)
+	_slot_style_cooling = _make_button_style(Color(0.11, 0.13, 0.16, 0.92), Color(0.45, 0.48, 0.54, 0.75), 1)
+	_slot_style_ready_map["Q"] = _make_button_style(Color(0.14, 0.17, 0.21, 0.96), Color(1.0, 0.48, 0.20, 0.92), 2)
+	_slot_style_ready_map["E"] = _make_button_style(Color(0.14, 0.17, 0.21, 0.96), Color(0.95, 0.78, 0.26, 0.92), 2)
+	_slot_style_ready_map["R"] = _make_button_style(Color(0.14, 0.17, 0.21, 0.96), Color(0.32, 0.86, 1.0, 0.92), 2)
 	boost_slot.add_theme_stylebox_override("panel", _make_button_style(Color(0.14, 0.14, 0.10, 0.94), Color(0.95, 0.76, 0.26, 0.85), 1))
 	space_slot.add_theme_stylebox_override("panel", _make_button_style(Color(0.10, 0.15, 0.20, 0.94), Color(0.28, 0.75, 0.98, 0.85), 1))
 	q_slot.add_theme_stylebox_override("panel", slot_style)
@@ -513,19 +521,23 @@ func _on_active_abilities_updated(slots: Array[Dictionary]) -> void:
 				s_lbl.text = "BEREIT"
 				s_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.56, 1.0))
 				bar.value = 100.0
-				slot_panel.add_theme_stylebox_override("panel", _make_button_style(Color(0.14, 0.17, 0.21, 0.96), accent, 2))
+				var ready_style: StyleBoxFlat = _slot_style_ready_map.get(slot_key, _slot_style_cooling) as StyleBoxFlat
+				if ready_style != null:
+					slot_panel.add_theme_stylebox_override("panel", ready_style)
 			else:
 				s_lbl.text = "%.1fs" % cd_rem
 				s_lbl.add_theme_color_override("font_color", Color(0.86, 0.84, 0.76, 1.0))
 				bar.value = cd_ratio * 100.0
-				slot_panel.add_theme_stylebox_override("panel", _make_button_style(Color(0.11, 0.13, 0.16, 0.92), Color(0.45, 0.48, 0.54, 0.75), 1))
+				if _slot_style_cooling != null:
+					slot_panel.add_theme_stylebox_override("panel", _slot_style_cooling)
 		else:
 			t_lbl.text = "[%s] %s" % [slot_key, aname]
 			t_lbl.add_theme_color_override("font_color", Color(0.62, 0.65, 0.70, 1.0))
 			s_lbl.text = req
 			s_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.64, 1.0))
 			bar.value = 0.0
-			slot_panel.add_theme_stylebox_override("panel", _make_button_style(Color(0.10, 0.11, 0.14, 0.88), Color(0.34, 0.37, 0.42, 0.65), 1))
+			if _slot_style_locked != null:
+				slot_panel.add_theme_stylebox_override("panel", _slot_style_locked)
 
 
 func _on_ability_triggered(slot_key: String, _ability_id: String, display_name: String) -> void:

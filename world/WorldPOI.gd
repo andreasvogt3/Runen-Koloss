@@ -92,6 +92,7 @@ func _build_poi_geometry() -> void:
 			box.size = Vector3(0.5, 0.5, 0.5)
 		PoiType.SUPPLY_CONVOY:
 			_max_hp = 95.0
+			add_to_group("destructible_camps")
 			VisualBuilder.build_supply_wagon(_visual_root)
 			box.size = Vector3(2.8, 2.2, 3.8)
 		PoiType.STRONGHOLD:

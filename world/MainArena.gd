@@ -327,8 +327,8 @@ func _spawn_strike_telegraph(world_pos: Vector3, radius: float, delay: float, st
 
 
 func _resolve_biome_strike(origin: Vector3, strike_type: int) -> void:
-	EventBus.heavy_impact_audio.emit(1.15, 75.0)
-	EventBus.camera_shake_requested.emit(0.45, 0.22)
+	EventBus.heavy_impact_audio.emit(1.15, 75.0, "stone" if strike_type == 0 else "explosion")
+	EventBus.request_screen_shake.emit(0.45, 0.22)
 	var col: Color = Color(0.65, 0.62, 0.58, 1.0) if strike_type == 0 else Color(1.0, 0.42, 0.16, 1.0)
 	VisualBuilder.spawn_burst_particles(effects_container, origin + Vector3(0.0, 0.6, 0.0), col, 16, 8.5, 0.26)
 

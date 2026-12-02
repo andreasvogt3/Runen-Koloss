@@ -187,7 +187,6 @@ func trigger_slot(slot_key: String) -> bool:
 
 
 func _execute_chain_detonation() -> void:
-	SoundManager.play_sfx("ability_q_fire", -1.0, false)
 	EventBus.request_screen_shake.emit(0.9, 0.30)
 	var origin: Vector3 = _core.global_position
 	var tree: SceneTree = get_tree()
@@ -218,13 +217,11 @@ func _execute_chain_detonation() -> void:
 
 
 func _execute_flame_roller() -> void:
-	SoundManager.play_sfx("ability_q_fire", -1.0, false)
 	_core.activate_flame_roller(4.2)
 	EventBus.spawn_fire_zone.emit(_core.global_position, 4.5, 4.0, 12.0)
 
 
 func _execute_blade_cyclone() -> void:
-	SoundManager.play_sfx("ability_e_quake", -1.0, false)
 	_core.activate_blade_cyclone(3.8)
 	var origin: Vector3 = _core.global_position
 	var tree: SceneTree = get_tree()
@@ -253,12 +250,10 @@ func _execute_blade_cyclone() -> void:
 
 
 func _execute_earthquake_slam() -> void:
-	SoundManager.play_sfx("ability_e_quake", -1.0, false)
 	_core.trigger_earthquake_leap()
 
 
 func _execute_arcane_maelstrom() -> void:
-	SoundManager.play_sfx("ability_r_ult", -0.8, false)
 	EventBus.request_screen_shake.emit(0.8, 0.30)
 	_core.activate_arcane_maelstrom(4.2)
 	var origin: Vector3 = _core.global_position
@@ -289,7 +284,6 @@ func _execute_arcane_maelstrom() -> void:
 
 
 func _execute_siege_barrage() -> void:
-	SoundManager.play_sfx("ability_r_ult", -0.8, false)
 	EventBus.request_screen_shake.emit(0.75, 0.28)
 	var origin: Vector3 = _core.global_position + Vector3(0.0, 1.4, 0.0)
 	var tree: SceneTree = get_tree()

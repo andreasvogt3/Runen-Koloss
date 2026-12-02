@@ -283,12 +283,17 @@ func _trigger_hazard(impulse: Vector3) -> void:
 		HazardType.GATE_BARRICADE:
 			_shatter_barricade(tree, origin)
 
+	if tree != null:
+		var cores: Array[Node] = tree.get_nodes_in_group("player_core")
+		if not cores.is_empty() and is_instance_valid(cores[0]) and cores[0].has_method("register_destruction_credit"):
+			cores[0].call("register_destruction_credit", 2)
+	EventBus.camp_destroyed.emit(origin)
 	queue_free()
 
 
 func _detonate_powder_cache(tree: SceneTree, origin: Vector3) -> void:
-	EventBus.heavy_impact_audio.emit(1.35, 95.0)
-	EventBus.camera_shake_requested.emit(0.95, 0.36)
+	EventBus.heavy_impact_audio.emit(1.35, 95.0, "explosion")
+	EventBus.request_screen_shake.emit(0.95, 0.36)
 	EventBus.spawn_fire_zone.emit(origin, 5.2, 5.0, 14.0)
 	EventBus.world_event_toast.emit("PULVER-DETONATION!", "Sprengfasser in Kettenreaktion!", Color(1.0, 0.56, 0.20, 1.0))
 
@@ -322,8 +327,8 @@ func _detonate_powder_cache(tree: SceneTree, origin: Vector3) -> void:
 
 
 func _release_rolling_logs(tree: SceneTree, origin: Vector3, impulse: Vector3) -> void:
-	EventBus.heavy_impact_audio.emit(1.15, 70.0)
-	EventBus.camera_shake_requested.emit(0.55, 0.24)
+	EventBus.heavy_impact_audio.emit(1.15, 70.0, "wood")
+	EventBus.request_screen_shake.emit(0.55, 0.24)
 	EventBus.world_event_toast.emit("BAUMSTAMM-LAWINE!", "Rollende Staemme fegen das Feld frei!", Color(0.86, 0.68, 0.36, 1.0))
 
 	var dir: Vector3 = Vector3(impulse.x, 0.0, impulse.z)
@@ -346,8 +351,8 @@ func _release_rolling_logs(tree: SceneTree, origin: Vector3, impulse: Vector3) -
 
 
 func _shatter_barricade(tree: SceneTree, origin: Vector3) -> void:
-	EventBus.heavy_impact_audio.emit(1.2, 75.0)
-	EventBus.camera_shake_requested.emit(0.45, 0.20)
+	EventBus.heavy_impact_audio.emit(1.2, 75.0, "wood")
+	EventBus.request_screen_shake.emit(0.45, 0.20)
 	if tree != null and is_instance_valid(tree.current_scene):
 		VisualBuilder.spawn_burst_particles(tree.current_scene, origin + Vector3(0.0, 0.8, 0.0), VisualBuilder.COL_OAK, 16, 8.0, 0.24)
 	_drop_parts_and_shards(origin, BARRICADE_DROP_PATHS, 2, 24)

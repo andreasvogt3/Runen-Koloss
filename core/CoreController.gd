@@ -113,6 +113,7 @@ var _blade_slash_timer: float = 0.0
 var _maelstrom_timer: float = 0.0
 var _maelstrom_tick_timer: float = 0.0
 var _eq_leap_timer: float = 0.0
+var _stats_emit_timer: float = 0.0
 
 var _core_body_mesh: MeshInstance3D = null
 var _stage1_veins: Node3D = null
@@ -381,7 +382,10 @@ func _physics_process(delta: float) -> void:
 	var spin_mult: float = 9.5 if _blade_cyclone_timer > 0.0 else 1.0
 	socket_manager.rotate_y(SOCKET_SPIN_SPEED * spin_mult * delta)
 	_emit_motion_audio(delta, target_max_speed)
-	_emit_stats()
+	_stats_emit_timer += delta
+	if _stats_emit_timer >= 0.08:
+		_stats_emit_timer = 0.0
+		_emit_stats()
 
 
 func _update_speed_boost(delta: float, input_vec: Vector2) -> void:

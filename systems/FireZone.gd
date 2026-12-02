@@ -3,6 +3,7 @@ extends Area3D
 
 ## Brennende Bodenflaeche durch Pechkessel oder Tribok-Einschlaege. Entzuendet Gegner und Holz-Teile.
 
+const LAYER_WORLD: int = 1
 const LAYER_ATTACHED_PARTS: int = 4
 const LAYER_ENEMIES: int = 16
 const TICK_INTERVAL: float = 0.35
@@ -31,7 +32,7 @@ func _ready() -> void:
 	monitoring = true
 	monitorable = false
 	collision_layer = 0
-	collision_mask = LAYER_ATTACHED_PARTS | LAYER_ENEMIES
+	collision_mask = LAYER_WORLD | LAYER_ATTACHED_PARTS | LAYER_ENEMIES
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var cyl_shape: CylinderShape3D = CylinderShape3D.new()
@@ -92,6 +93,10 @@ func _apply_fire_tick() -> void:
 	for body: Node3D in get_overlapping_bodies():
 		if body.is_in_group("enemies") and body.has_method("take_damage"):
 			body.call("take_damage", dps * TICK_INTERVAL, Vector3.ZERO, true)
+		elif body.is_in_group("world_hazards") and body.has_method("take_damage"):
+			var htype_val: Variant = body.get("hazard_type")
+			if htype_val is int and (htype_val as int) == 0:
+				body.call("take_damage", 35.0, Vector3.ZERO, true)
 
 	for area: Area3D in get_overlapping_areas():
 		var part_node: Node = area.get_parent()

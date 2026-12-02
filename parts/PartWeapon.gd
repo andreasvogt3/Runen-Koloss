@@ -12,6 +12,7 @@ const TARGET_HEIGHT_OFFSET: float = 0.45
 
 const BOSS_PRIORITY_BONUS: float = 14.0
 const SIEGE_PRIORITY_BONUS: float = 9.0
+const BANNER_PRIORITY_BONUS: float = 8.0
 const LANCER_CHARGE_PRIORITY_BONUS: float = 6.5
 const RANGED_PRIORITY_BONUS: float = 5.0
 const LANCER_PRIORITY_BONUS: float = 3.0
@@ -146,7 +147,9 @@ func _score_target(enemy: Node3D, weapon_dist: float, core_pos: Vector3) -> floa
 		var base_enemy: BaseEnemy = enemy as BaseEnemy
 		var edata: EnemyData = base_enemy.enemy_data
 		if edata != null:
-			if edata.enemy_type == EnemyData.EnemyType.SIEGE_CATAPULT:
+			if base_enemy.enemy_role == BaseEnemy.EnemyRole.BANNER_BEARER:
+				tier_bonus = BANNER_PRIORITY_BONUS
+			elif edata.enemy_type == EnemyData.EnemyType.SIEGE_CATAPULT:
 				tier_bonus = SIEGE_PRIORITY_BONUS
 			elif edata.enemy_type == EnemyData.EnemyType.LANCER:
 				var lancer_state_val: Variant = base_enemy.get("_lancer_state")

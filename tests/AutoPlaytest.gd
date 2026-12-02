@@ -40,6 +40,7 @@ var _overload_reached: int = 0
 var _max_evo_stage: int = 0
 var _abilities_triggered: int = 0
 var _hazards_found: int = 0
+var _hazards_triggered: int = 0
 
 
 func _initialize() -> void:
@@ -238,6 +239,8 @@ func _process(_delta: float) -> bool:
 		Input.action_press("move_left")
 		if _step_in_mission == 16:
 			_damage_a_camp()
+		if _step_in_mission == 18 and _mission_idx <= 3:
+			_trigger_a_hazard()
 	elif _step_in_mission == 20:
 		# Kurzer Tap (<0.35s): Gezielte Salve + Dash
 		Input.action_press("shrapnel_blast")
@@ -249,6 +252,8 @@ func _process(_delta: float) -> bool:
 		if _mission_idx == 1 and _core != null and _core.has_method("_fire_emergency_nova"):
 			_core.set("_shrapnel_cd", 0.0)
 			_core.call("_fire_emergency_nova")
+	elif _step_in_mission == 26 and _mission_idx == 5 and _arena != null and _core != null and _arena.has_method("_resolve_biome_strike"):
+		_arena.call("_resolve_biome_strike", _core.global_position + Vector3(8.0, 0.0, 0.0), 0)
 	elif _step_in_mission == 27:
 		Input.action_release("shrapnel_blast")
 		var mm: Node = root.get_node_or_null("MissionManager")
@@ -326,6 +331,9 @@ func _process(_delta: float) -> bool:
 				_errors += 1
 			if _hazards_found < 10:
 				push_error("AutoPlaytest: Expected hazards_found >= 10 across 10 missions, got %d" % _hazards_found)
+				_errors += 1
+			if _hazards_triggered < 1:
+				push_error("AutoPlaytest: Expected hazards_triggered >= 1, got %d" % _hazards_triggered)
 				_errors += 1
 			var final_avg_ms: float = (float(_total_step_us) / float(maxi(_total_steps, 1))) / 1000.0
 			if final_avg_ms >= 2.0:
@@ -409,6 +417,17 @@ func _damage_a_camp() -> void:
 		_camps_damaged += 1
 
 
+func _trigger_a_hazard() -> void:
+	var hazards: Array[Node] = get_nodes_in_group("world_hazards")
+	if hazards.is_empty():
+		return
+	var pick_idx: int = (_mission_idx - 1) % hazards.size()
+	var hz: Node = hazards[pick_idx]
+	if is_instance_valid(hz) and hz.has_method("take_damage"):
+		hz.call("take_damage", 120.0, Vector3.FORWARD, true)
+		_hazards_triggered += 1
+
+
 func _finish_and_quit() -> void:
 	_release_all_inputs()
 	_cleanup_arena()
@@ -441,6 +460,7 @@ func _finish_and_quit() -> void:
 		"max_evo_stage": _max_evo_stage,
 		"abilities_triggered": _abilities_triggered,
 		"hazards_found": _hazards_found,
+		"hazards_triggered": _hazards_triggered,
 		"dist_traveled": snappedf(_dist_traveled, 0.1),
 		"avg_step_ms": snappedf(avg_ms, 0.001)
 	}
