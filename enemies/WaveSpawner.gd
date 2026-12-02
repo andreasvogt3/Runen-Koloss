@@ -143,7 +143,8 @@ func _spawn_next_enemy() -> void:
 		spawn_pos = marker.global_position + Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5))
 
 	_enemies_container.add_child(enemy)
-	enemy.global_position = Vector3(spawn_pos.x, 0.0, spawn_pos.z)
+	var gy: float = MedievalLevelBuilder.get_ground_y(get_tree(), spawn_pos.x, spawn_pos.z)
+	enemy.global_position = Vector3(spawn_pos.x, gy, spawn_pos.z)
 
 
 func _on_enemy_killed(_enemy: Node3D, _data: Resource, _pos: Vector3) -> void:

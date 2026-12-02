@@ -147,7 +147,7 @@ func _physics_process(delta: float) -> void:
 
 	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
 	global_position.z = clampf(global_position.z, -ARENA_BOUND, ARENA_BOUND)
-	global_position.y = 0.0
+	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
 
 	var look_dir: Vector3 = _lancer_dir if (_lancer_state == 2) else dir_to_core
 	if look_dir.length_squared() > 0.01:

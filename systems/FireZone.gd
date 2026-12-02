@@ -25,6 +25,7 @@ func configure(world_pos: Vector3, zone_radius: float, zone_duration: float, zon
 
 
 func _ready() -> void:
+	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + 0.08
 	monitoring = true
 	monitorable = false
 	collision_layer = 0

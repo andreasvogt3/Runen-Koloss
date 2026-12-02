@@ -52,8 +52,8 @@ func _physics_process(delta: float) -> void:
 
 	if _velocity.length_squared() > 0.05:
 		global_position += _velocity * delta
-		global_position.y = HOVER_HEIGHT
 		_velocity = _velocity.lerp(Vector3.ZERO, minf(delta * 7.0, 1.0))
+	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + HOVER_HEIGHT
 
 	var core: Node3D = _find_core()
 	if core == null:

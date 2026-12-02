@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://world/MainArena.gd" id="1"]
 [ext_resource type="PackedScene" path="res://core/Core.tscn" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://systems/JuiceManager.gd" id="4"]
 [ext_resource type="Script" path="res://enemies/WaveSpawner.gd" id="5"]
 [ext_resource type="PackedScene" path="res://ui/HUD.tscn" id="6"]
+[ext_resource type="Script" path="res://world/MedievalLevelBuilder.gd" id="7"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_arena"]
 sky_top_color = Color(0.28, 0.42, 0.58, 1)
@@ -27,13 +28,6 @@ glow_intensity = 0.45
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
 size = Vector3(72, 1, 72)
 
-[sub_resource type="BoxMesh" id="BoxMesh_ground"]
-size = Vector3(72, 1, 72)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moss"]
-albedo_color = Color(0.329, 0.451, 0.278, 1)
-roughness = 0.88
-
 [node name="MainArena" type="Node3D"]
 script = ExtResource("1")
 
@@ -47,16 +41,15 @@ light_energy = 1.35
 shadow_enabled = true
 
 [node name="ArenaGround" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.5, 0)
 collision_layer = 1
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="ArenaGround"]
 shape = SubResource("BoxShape3D_ground")
 
-[node name="GroundMesh" type="MeshInstance3D" parent="ArenaGround"]
-mesh = SubResource("BoxMesh_ground")
-material_override = SubResource("StandardMaterial3D_moss")
+[node name="LevelBuilder" type="Node3D" parent="."]
+script = ExtResource("7")
 
 [node name="CameraRig" type="Node3D" parent="."]
 

@@ -320,7 +320,8 @@ func _process_loose(delta: float) -> void:
 	if _loose_velocity.length_squared() > 0.01:
 		global_position += _loose_velocity * delta
 		_loose_velocity = _loose_velocity.lerp(Vector3.ZERO, minf(delta * LOOSE_FRICTION, 1.0))
-	global_position.y = LOOSE_GROUND_Y + sin(_bob_phase) * 0.08
+	var gy: float = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
+	global_position.y = gy + LOOSE_GROUND_Y + sin(_bob_phase) * 0.08
 	visual_root.rotate_y(delta * 0.85)
 
 
@@ -443,6 +444,7 @@ func _spread_fire_to_neighbors() -> void:
 func _process_shrapnel(delta: float) -> void:
 	_shrapnel_timer += delta
 	global_position += _shrapnel_dir * SHRAPNEL_SPEED * delta
+	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + 0.58
 	visual_root.rotate_y(delta * 14.0)
 	visual_root.rotate_x(delta * 9.0)
 

@@ -27,7 +27,7 @@ const MAX_ACTIVE_CAMPS: int = 6
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $DirectionalLight3D
-@onready var ground_mesh: MeshInstance3D = $ArenaGround/GroundMesh
+@onready var level_builder: MedievalLevelBuilder = $LevelBuilder
 @onready var camera_rig: Node3D = $CameraRig
 @onready var main_camera: Camera3D = $CameraRig/Camera3D
 @onready var core: CoreController = $Core
@@ -50,9 +50,7 @@ func _ready() -> void:
 	_camp_scene = load(CAMP_SCENE_PATH) as PackedScene
 
 	VisualBuilder.apply_lighting_preset(world_env, sun_light, VisualBuilder.LightingPreset.GOLDEN_HOUR)
-	if ground_mesh != null:
-		ground_mesh.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.MOSS_GROUND)
-	_build_arena_decor()
+	level_builder.build_level(MedievalLevelBuilder.BiomeId.MILL_VILLAGE, 1.0, camps_container)
 
 	core.set_world_references(parts_container, synergy_manager)
 	synergy_manager.set_socket_manager(core.socket_manager)
@@ -74,83 +72,11 @@ func _process(delta: float) -> void:
 	if core == null or not is_instance_valid(core):
 		return
 	var radius_bonus: float = maxf(core.socket_manager.get_outer_radius() - 1.0, 0.0) * 1.15
-	var target_rig_pos: Vector3 = Vector3(core.global_position.x, 0.0, core.global_position.z)
+	var target_rig_pos: Vector3 = Vector3(core.global_position.x, core.global_position.y - 0.78, core.global_position.z)
 	camera_rig.global_position = camera_rig.global_position.lerp(target_rig_pos, minf(delta * CAMERA_FOLLOW_SPEED, 1.0))
 
 	var target_cam_pos: Vector3 = Vector3(0.0, CAMERA_BASE_HEIGHT + radius_bonus, CAMERA_BASE_Z_OFFSET + radius_bonus * 0.72)
 	main_camera.position = main_camera.position.lerp(target_cam_pos, minf(delta * 4.0, 1.0))
-
-
-func _build_arena_decor() -> void:
-	var decor_root: Node3D = Node3D.new()
-	decor_root.name = "ArenaDecor"
-	add_child(decor_root)
-
-	var road_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.COBBLESTONE)
-	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
-	var rune_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
-
-	var road_x: MeshInstance3D = MeshInstance3D.new()
-	var box_rx: BoxMesh = BoxMesh.new()
-	box_rx.size = Vector3(60.0, 0.06, 4.4)
-	road_x.mesh = box_rx
-	road_x.material_override = road_mat
-	road_x.position = Vector3(0.0, 0.03, 0.0)
-	decor_root.add_child(road_x)
-
-	var road_z: MeshInstance3D = MeshInstance3D.new()
-	var box_rz: BoxMesh = BoxMesh.new()
-	box_rz.size = Vector3(4.4, 0.06, 60.0)
-	road_z.mesh = box_rz
-	road_z.material_override = road_mat
-	road_z.position = Vector3(0.0, 0.03, 0.0)
-	decor_root.add_child(road_z)
-
-	var wall_positions: Array[Dictionary] = [
-		{"pos": Vector3(0.0, 0.65, -ARENA_HALF_SIZE), "size": Vector3(63.0, 1.3, 1.6)},
-		{"pos": Vector3(0.0, 0.65, ARENA_HALF_SIZE), "size": Vector3(63.0, 1.3, 1.6)},
-		{"pos": Vector3(-ARENA_HALF_SIZE, 0.65, 0.0), "size": Vector3(1.6, 1.3, 63.0)},
-		{"pos": Vector3(ARENA_HALF_SIZE, 0.65, 0.0), "size": Vector3(1.6, 1.3, 63.0)}
-	]
-	for wp: Dictionary in wall_positions:
-		var wall: MeshInstance3D = MeshInstance3D.new()
-		var wb: BoxMesh = BoxMesh.new()
-		wb.size = wp["size"] as Vector3
-		wall.mesh = wb
-		wall.material_override = stone_mat
-		wall.position = wp["pos"] as Vector3
-		decor_root.add_child(wall)
-
-	for corner_x: float in [-ARENA_HALF_SIZE, ARENA_HALF_SIZE]:
-		for corner_z: float in [-ARENA_HALF_SIZE, ARENA_HALF_SIZE]:
-			var pillar: MeshInstance3D = MeshInstance3D.new()
-			var pb: BoxMesh = BoxMesh.new()
-			pb.size = Vector3(2.8, 3.4, 2.8)
-			pillar.mesh = pb
-			pillar.material_override = stone_mat
-			pillar.position = Vector3(corner_x, 1.7, corner_z)
-			decor_root.add_child(pillar)
-
-			var gem: MeshInstance3D = MeshInstance3D.new()
-			var gb: BoxMesh = BoxMesh.new()
-			gb.size = Vector3(0.9, 0.9, 0.9)
-			gem.mesh = gb
-			gem.material_override = rune_mat
-			gem.position = Vector3(corner_x, 3.85, corner_z)
-			gem.rotation_degrees = Vector3(45.0, 45.0, 0.0)
-			decor_root.add_child(gem)
-
-	var torch_coords: Array[Vector3] = [
-		Vector3(-9.0, 0.0, -9.0),
-		Vector3(9.0, 0.0, -9.0),
-		Vector3(-9.0, 0.0, 9.0),
-		Vector3(9.0, 0.0, 9.0)
-	]
-	for tpos: Vector3 in torch_coords:
-		var torch_node: Node3D = Node3D.new()
-		torch_node.position = tpos
-		decor_root.add_child(torch_node)
-		VisualBuilder.build_torch_post(torch_node, true)
 
 
 func _spawn_starter_debris() -> void:
@@ -187,10 +113,12 @@ func _pick_camp_position() -> Vector3:
 	for _attempt: int in range(12):
 		var angle: float = randf() * TAU
 		var dist: float = randf_range(12.0, CAMP_SPAWN_RADIUS)
-		var candidate: Vector3 = Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
+		var cx: float = cos(angle) * dist
+		var cz: float = sin(angle) * dist
+		var candidate: Vector3 = Vector3(cx, level_builder.get_terrain_height(cx, cz), cz)
 		if core != null and candidate.distance_to(core.global_position) >= CAMP_MIN_DIST_FROM_CORE:
 			return candidate
-	return Vector3(16.0, 0.0, 16.0)
+	return Vector3(16.0, level_builder.get_terrain_height(16.0, 16.0), 16.0)
 
 
 func _on_upgrade_selected(_upgrade: Resource) -> void:
@@ -218,7 +146,8 @@ func _on_spawn_loose_part(part_data: Resource, world_pos: Vector3, launch_veloci
 		return
 	part.setup(pdata, BasePart.PartState.LOOSE, launch_velocity)
 	parts_container.add_child(part)
-	part.global_position = Vector3(world_pos.x, 0.48, world_pos.z)
+	var gy: float = level_builder.get_terrain_height(world_pos.x, world_pos.z)
+	part.global_position = Vector3(world_pos.x, gy + 0.48, world_pos.z)
 
 
 func _on_spawn_rune_shard(world_pos: Vector3, value: int) -> void:

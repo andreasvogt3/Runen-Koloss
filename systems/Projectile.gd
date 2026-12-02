@@ -132,7 +132,8 @@ func _spawn_warning_ring() -> void:
 	ring.material_override = VisualBuilder.make_material(VisualBuilder.COL_CRIMSON, 1.1, 0.0, 0.5, 0.28)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent_node.add_child(ring)
-	ring.global_position = Vector3(_target_pos.x, 0.12, _target_pos.z)
+	var gy: float = MedievalLevelBuilder.get_ground_y(get_tree(), _target_pos.x, _target_pos.z)
+	ring.global_position = Vector3(_target_pos.x, gy + 0.14, _target_pos.z)
 	_warning_ring = ring
 
 
@@ -147,7 +148,8 @@ func _physics_process(delta: float) -> void:
 		pos.y += sin(t * PI) * arc_height
 		global_position = pos
 		if t >= 1.0:
-			_detonate(Vector3(_target_pos.x, 0.4, _target_pos.z))
+			var gy: float = MedievalLevelBuilder.get_ground_y(get_tree(), _target_pos.x, _target_pos.z)
+			_detonate(Vector3(_target_pos.x, gy + 0.35, _target_pos.z))
 	else:
 		global_position += _direction * speed * delta
 		if _elapsed >= STRAIGHT_LIFETIME:

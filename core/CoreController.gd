@@ -124,7 +124,7 @@ func _physics_process(delta: float) -> void:
 
 	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
 	global_position.z = clampf(global_position.z, -ARENA_BOUND, ARENA_BOUND)
-	global_position.y = 0.78
+	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + 0.78
 
 	_update_visual_roll(delta)
 	_process_avalanche_synergy(delta, input_vec)
