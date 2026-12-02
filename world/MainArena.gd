@@ -25,6 +25,9 @@ const CAMP_MIN_DIST_FROM_CORE: float = 10.5
 const CAMP_SPAWN_RADIUS: float = 22.0
 const MAX_ACTIVE_CAMPS: int = 6
 
+@onready var world_env: WorldEnvironment = $WorldEnvironment
+@onready var sun_light: DirectionalLight3D = $DirectionalLight3D
+@onready var ground_mesh: MeshInstance3D = $ArenaGround/GroundMesh
 @onready var camera_rig: Node3D = $CameraRig
 @onready var main_camera: Camera3D = $CameraRig/Camera3D
 @onready var core: CoreController = $Core
@@ -46,6 +49,9 @@ func _ready() -> void:
 	_base_part_scene = load(BASE_PART_SCENE_PATH) as PackedScene
 	_camp_scene = load(CAMP_SCENE_PATH) as PackedScene
 
+	VisualBuilder.apply_lighting_preset(world_env, sun_light, VisualBuilder.LightingPreset.GOLDEN_HOUR)
+	if ground_mesh != null:
+		ground_mesh.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.MOSS_GROUND)
 	_build_arena_decor()
 
 	core.set_world_references(parts_container, synergy_manager)
@@ -80,24 +86,24 @@ func _build_arena_decor() -> void:
 	decor_root.name = "ArenaDecor"
 	add_child(decor_root)
 
-	var road_mat: StandardMaterial3D = VisualBuilder.make_material(Color(0.365, 0.345, 0.286, 1.0), 0.0, 0.0, 0.92)
-	var stone_mat: StandardMaterial3D = VisualBuilder.make_material(VisualBuilder.COL_GRANITE_DARK, 0.0, 0.08, 0.82)
-	var rune_mat: StandardMaterial3D = VisualBuilder.make_material(VisualBuilder.COL_RUNE_BLUE, 1.2, 0.1, 0.35)
+	var road_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.COBBLESTONE)
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var rune_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
 
 	var road_x: MeshInstance3D = MeshInstance3D.new()
 	var box_rx: BoxMesh = BoxMesh.new()
-	box_rx.size = Vector3(60.0, 0.04, 4.2)
+	box_rx.size = Vector3(60.0, 0.06, 4.4)
 	road_x.mesh = box_rx
 	road_x.material_override = road_mat
-	road_x.position = Vector3(0.0, 0.02, 0.0)
+	road_x.position = Vector3(0.0, 0.03, 0.0)
 	decor_root.add_child(road_x)
 
 	var road_z: MeshInstance3D = MeshInstance3D.new()
 	var box_rz: BoxMesh = BoxMesh.new()
-	box_rz.size = Vector3(4.2, 0.04, 60.0)
+	box_rz.size = Vector3(4.4, 0.06, 60.0)
 	road_z.mesh = box_rz
 	road_z.material_override = road_mat
-	road_z.position = Vector3(0.0, 0.02, 0.0)
+	road_z.position = Vector3(0.0, 0.03, 0.0)
 	decor_root.add_child(road_z)
 
 	var wall_positions: Array[Dictionary] = [
@@ -133,6 +139,18 @@ func _build_arena_decor() -> void:
 			gem.position = Vector3(corner_x, 3.85, corner_z)
 			gem.rotation_degrees = Vector3(45.0, 45.0, 0.0)
 			decor_root.add_child(gem)
+
+	var torch_coords: Array[Vector3] = [
+		Vector3(-9.0, 0.0, -9.0),
+		Vector3(9.0, 0.0, -9.0),
+		Vector3(-9.0, 0.0, 9.0),
+		Vector3(9.0, 0.0, 9.0)
+	]
+	for tpos: Vector3 in torch_coords:
+		var torch_node: Node3D = Node3D.new()
+		torch_node.position = tpos
+		decor_root.add_child(torch_node)
+		VisualBuilder.build_torch_post(torch_node, true)
 
 
 func _spawn_starter_debris() -> void:
