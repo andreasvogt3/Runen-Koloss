@@ -33,37 +33,36 @@ Alle Systeme sind ueber `EventBus`, `SoundManager` und `MissionManager` sauber e
 
 | Pfad | Aufgabe |
 | :--- | :--- |
-| `project.godot` | Input Map (`WASD`, `magnet_pull`, `shrapnel_blast`, `pause_menu`), Autoloads (`EventBus`, `SoundManager`, `MissionManager`), Physics-Layer 1–8, Startszene `ui/MainMenu.tscn` |
-| `autoload/EventBus.gd` | Globale Signale fuer Teile, Schaden, Synergien, Wellen, Bosse, Missionen, POIs, Schwung & Combo |
-| `autoload/SoundManager.gd` | Prozeduraler 16-Bit-PCM-Synthesizer (`AudioStreamWAV`) fuer 21 SFX-Cues + Ambience-, Boss-Trommel- & Magnet-Loops |
+| `project.godot` | Input Map (`WASD`, `speed_boost`/`Shift`, `magnet_pull`, `shrapnel_blast`, `ability_q`/`E`/`R`, `pause_menu`), Autoloads (`EventBus`, `SoundManager`, `MissionManager`), Physics-Layer 1–8, Startszene `ui/MainMenu.tscn` |
+| `autoload/EventBus.gd` | Globale Signale fuer Teile, Schaden, Synergien, Evolution, Ueberladung, Q/E/R-Skills, Audio-Dynamik, Wellen, Bosse, Missionen, POIs, Schwung & Combo |
+| `autoload/SoundManager.gd` | Prozeduraler 16-Bit-PCM-Synthesizer (`AudioStreamWAV`) mit 3-Layer-Schlagwerk, Lowpass-Filter, Biom-Ambience, Boss-Trommeln, Magnet- & Stein-Roll-Loops |
 | `autoload/MissionManager.gd` | Kampagnen-Manager (10 Missionen), Fortschritt & atomare `user://savegame.json`-Persistenz mit Schema-Validierung |
-| `core/Core.tscn`, `CoreController.gd` | Spieler-`CharacterBody3D`, Hangabtriebs-Schwung (`2.2x`), Verwuestungs-Combo, Roll-Furchen, Salve+Dash / 360°-Nova & Temp-Ruestung |
+| `core/Core.tscn`, `CoreController.gd` | Spieler-`CharacterBody3D`, 5-stufige Runenstein-Evolution, `Shift`-Speed-Boost, Ueberladungs-Stufen (`>14`/`>=23`), Hangabtriebs-Schwung (`2.2x`), Verwuestungs-Combo & Salve/Nova |
 | `core/SocketManager.gd` | 3 konzentrische Socket-Ringe (6 / 12 / 24 = 42 Slots), Kompaktierung, Smart-Prio-Salve, Tribok-Fusion & Bauteil-Boni |
-| `shaders/*.gdshader` | 5 Custom Stylized Shader: `terrain_splat`, `medieval_water`, `stylized_grass`, `banner_wave`, `rune_energy` |
-| `parts/PartData.gd`, `BasePart.tscn/.gd`, `PartWeapon.gd` | 5 Kategorien, 13 `MeshType`s, Zustandsmaschine (`LOOSE`, `PULLING`, `ATTACHED`, `SHRAPNEL`), Durchschlags-Schrapnell, Vorhalte-Zielen |
+| `shaders/*.gdshader` | 6 Custom Stylized Shader: `terrain_splat`, `medieval_water`, `stylized_grass`, `banner_wave`, `rune_energy`, `core_evolution` |
+| `parts/PartData.gd`, `BasePart.tscn/.gd`, `PartWeapon.gd` | 5 Kategorien, 13 `MeshType`s, Zustandsmaschine (`LOOSE`, `PULLING`, `ATTACHED`, `SHRAPNEL`), Ueberladungs-Brandausbreitung & Vorhalte-Zielen |
 | `parts/resources/*.tres` | 13 Bauteile inkl. Windmuehlenfluegel, Eisen-Rammbock, Runen-Kristall & Schwarzpulver-Fass |
-| `enemies/EnemyData.gd`, `WaveData.gd`, `BaseEnemy.tscn/.gd`, `WaveSpawner.gd` | 4 Standardgegner + datengetriebener Kampagnen-Spawner |
+| `enemies/EnemyData.gd`, `WaveData.gd`, `BaseEnemy.tscn/.gd`, `WaveSpawner.gd` | 4 Standardgegner + 3x–5x Schlachtfeld-Formationen (Schildwall, Miliz, Bannertraeger, Lanzenkeil, Katapult-Kolonne), `MAX_ACTIVE_ENEMIES=72` |
 | `enemies/BossData.gd`, `Boss.tscn`, `BossController.gd`, `bosses/*.tres` | 10 mechanisch einzigartige Bosse mit Boden-Telegraphen und Phasen |
-| `systems/MedievalMaterials.gd`, `VisualBuilder.gd` | Prozedurale PBR-Materialien, detaillierte Mittelalter-Modelle, Gebaeude, Baeume & Beleuchtung |
-| `systems/SynergyManager.gd` | 4 Synergien: *Brennender Rammbock*, *Lawinen-Masse*, *Belagerungs-Krone*, *Eiserne Jungfrau* |
+| `systems/MedievalMaterials.gd`, `VisualBuilder.gd` | Prozedurale PBR-Materialien, 5-stufiger Evolutions-Kern, Banner-Stands, detaillierte Mittelalter-Modelle & Beleuchtung |
+| `systems/SynergyManager.gd`, `ActiveAbilityManager.gd` | 4 passive Synergien + 6 aktive `[Q]`/`[E]`/`[R]`-Kombo-Faehigkeiten mit Cooldowns & Unlock-Hints |
 | `systems/JuiceManager.gd`, `DamageNumber3D.gd` | Hit-Stop (`0,04s`), Screen-Shake & schwebende 3D-Schadenszahlen |
 | `systems/MissionData.gd`, `UpgradeData.gd`, `Projectile.gd`, `FireZone.gd`, `RuneShard.gd` | Missions-, Upgrade-, Projektil-, Feuerzonen- & XP-Splitter-Systeme |
-| `world/MedievalLevelBuilder.gd`, `WorldFoliageBuilder.gd`, `WorldPOI.gd` | `320m x 320m` Multi-Distrikt-Terrain (Vertex-Splatting, geschwungene Strassen), GPU-`MultiMesh`-Vegetation & 6 POI-Arten |
-| `world/DestructibleCamp.tscn/.gd`, `MainArena.tscn/.gd` | Domino-Gebaeudeeinsturz, Ruinen-Truemmer, Schornsteinrauch, Garnisonen, Look-Ahead-Kamera & Biom-Luftpartikel |
+| `world/MedievalLevelBuilder.gd`, `WorldFoliageBuilder.gd`, `WorldPOI.gd`, `WorldHazard.gd` | `320m x 320m` Multi-Distrikt-Terrain, Weitsicht-Wahrzeichen, `MultiMesh`-Vegetation, 6 POI-Arten & 9 interaktive Fallen (`POWDER_CACHE`, `LOG_TRAP`, `GATE_BARRICADE`) |
+| `world/DestructibleCamp.tscn/.gd`, `MainArena.tscn/.gd` | Domino-Gebaeudeeinsturz, Ruinen-Truemmer, Garnisonen, Look-Ahead+Boost-FOV-Kamera & Biom-Gefahren (Mission 4/5/8/9) |
 | `world/missions/mission_01.tres`..`mission_10.tres` | 10 Kampagnen-Missionen mit eigenen Biomen, Lichtstimmungen & Bossen |
-| `ui/MainMenu.tscn/.gd`, `ui/HUD.tscn/.gd`, `ui/MinimapWidget.gd` | 3D-Diorama-Hauptmenue mit Gras/Bannern, Live-Vektor-Minimap, Schwung-/Combo-HUD, Bossbar, Upgrade-Hotkeys `1`/`2`/`3` & Overlays |
-| `tests/AutoPlaytest.gd`, `tests/verify_all.ps1`, `tests/iteration_log.md` | Automatisierte 10-Missionen-Testsuite (`--headless`), statische GDScript-/Resource-Pruefung & 50-Iterationen-Logbuch |
+| `ui/MainMenu.tscn/.gd`, `ui/HUD.tscn/.gd`, `ui/MinimapWidget.gd` | 3D-Diorama-Hauptmenue, Live-Vektor-Minimap, Evolutions-/Ueberladungs-Anzeigen, Bottom-Action-Hotbar (`Shift`, `Space`, `Q`, `E`, `R`), Upgrade-Hotkeys `1/2/3` & Overlays |
+| `tests/AutoPlaytest.gd`, `tests/verify_all.ps1`, `tests/iteration_log.md` | Automatisierte 10-Missionen-Testsuite (`--headless`), statische GDScript-/Resource-Pruefung & Entwicklungs-Logbuch |
 
 ---
 
-## 3. Steuerung & Kernmechaniken (`shrapnel_blast`)
+## 3. Steuerung & Kernmechaniken (`shrapnel_blast`, `speed_boost`, `Q`/`E`/`R`)
 
-- **Bewegung (`WASD`):** Massetraeger `CharacterBody3D`-Rollkern mit Boden-Steigungsanpassung und elastischem Soft-Bounce am Arena-Rand (`ARENA_BOUND`).
+- **Bewegung (`WASD`) & Boost (`Shift` / `speed_boost`):** Massetraeger `CharacterBody3D`-Rollkern mit Boden-Steigungsanpassung; `Shift` aktiviert den Ausdauer-Ramm-Boost (`+65%` Tempo, `+45%` Rammschaden, `+5.5°` Kamera-FOV & Funkenspur).
+- **Runenstein-Evolution & Ueberladung:** Ab `3 / 8 / 15 / 23` Bauteilen waechst der Kern sichtbar durch Stufen `1..4` (Runenadern, Schutzringe, Krone, Aurenfarbe nach dominantem Material). Ueberladung ab `>14` bzw. `>=23` Teilen erhoeht Drift/Traegheit, beschleunigt Brandketten auf Holz und sprengt bei harten Treffern aeusserste Teile ab.
 - **Magnet-Sog (Rechte Maustaste / `magnet_pull`):** Zieht lose Truemmer (`PartState.LOOSE`) auf Spiralbahnen in freie aeussere/innere Sockel (`SocketManager`).
-- **Leertaste (`shrapnel_blast`) – Zweistufiges System:**
-  - **Kurz druecken (Tap `< 0.35 s`):** Feuert maximal `5` aeusserste Teile gezielt als `±18°`-Kegelsalve Richtung Mauszeiger (Smart-Prio: brennendes Holz > Pulverfass > aeussere Ruestung; Fernkampf-Geschuetze & Ring 1 bleiben geschont) und loest gleichzeitig einen Ausweich-Dash (`0.18 s`, `0.25 s` I-Frames) aus.
-  - **Halten (`>= 0.35 s`):** Laedt eine sichtbare Runen-Nova und entlaedt bei voller Ladung eine `360°`-Notfall-Nova (`9.5 m` Radius), die Gegner wegschleudert und feindliche `"enemy_projectiles"` abfaengt.
-  - **Recycelbare Schrapnell-Truemmer:** Abgefeuerte Bauteile durchschlagen bis zu `3` Gegner (Stein betaubt / bricht Boss-3-Schild, brennendes Holz legt `FireZone`, Pulverfass explodiert) und kehren danach mit `1.5 s` Magnet-Sperre in `PartState.LOOSE` zurueck.
+- **Leertaste (`shrapnel_blast`):** Tap (`< 0.35 s`) feuert bis zu `5` aeusserste Teile gezielt als Kegelsalve + Ausweich-Dash (`0.25 s` I-Frames); Halten (`>= 0.35 s`) entlaedt eine `360°`-Notfall-Nova (`9.5 m`).
+- **Aktive Kombo-Faehigkeiten (`Q` / `E` / `R` + Upgrade-Hotkeys `1`/`2`/`3` + `ESC` Pause):** Je nach Bauweise schaltet `ActiveAbilityManager` bis zu 3 Slots frei (*Flammenwalze*/*Ketten-Detonation*, *Erdbeben-Schlag*/*Klingen-Zyklon*, *Belagerungs-Sperrfeuer*/*Arkaner Mahlstrom*).
 
 ---
 

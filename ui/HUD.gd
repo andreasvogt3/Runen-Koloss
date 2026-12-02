@@ -30,6 +30,8 @@ const UPGRADE_PATHS: Array[String] = [
 @onready var hp_bar: ProgressBar = $RootControl/TopLeftPanel/VBox/HPBar
 @onready var parts_label: Label = $RootControl/TopLeftPanel/VBox/PartsLabel
 @onready var mass_speed_label: Label = $RootControl/TopLeftPanel/VBox/MassSpeedLabel
+@onready var evolution_label: Label = $RootControl/TopLeftPanel/VBox/EvolutionLabel
+@onready var overload_label: Label = $RootControl/TopLeftPanel/VBox/OverloadLabel
 @onready var momentum_label: Label = $RootControl/TopLeftPanel/VBox/MomentumLabel
 @onready var momentum_bar: ProgressBar = $RootControl/TopLeftPanel/VBox/MomentumBar
 @onready var shrapnel_label: Label = $RootControl/TopLeftPanel/VBox/ShrapnelLabel
@@ -37,6 +39,26 @@ const UPGRADE_PATHS: Array[String] = [
 @onready var combo_panel: PanelContainer = $RootControl/ComboPanel
 @onready var combo_label: Label = $RootControl/ComboPanel/VBox/ComboLabel
 @onready var combo_bar: ProgressBar = $RootControl/ComboPanel/VBox/ComboBar
+
+@onready var action_hotbar_panel: PanelContainer = $RootControl/ActionHotbarPanel
+@onready var boost_slot: PanelContainer = $RootControl/ActionHotbarPanel/HBox/BoostSlot
+@onready var boost_status_label: Label = $RootControl/ActionHotbarPanel/HBox/BoostSlot/VBox/StatusLabel
+@onready var boost_bar: ProgressBar = $RootControl/ActionHotbarPanel/HBox/BoostSlot/VBox/Bar
+@onready var space_slot: PanelContainer = $RootControl/ActionHotbarPanel/HBox/SpaceSlot
+@onready var space_status_label: Label = $RootControl/ActionHotbarPanel/HBox/SpaceSlot/VBox/StatusLabel
+@onready var space_bar: ProgressBar = $RootControl/ActionHotbarPanel/HBox/SpaceSlot/VBox/Bar
+@onready var q_slot: PanelContainer = $RootControl/ActionHotbarPanel/HBox/QSlot
+@onready var q_title_label: Label = $RootControl/ActionHotbarPanel/HBox/QSlot/VBox/TitleLabel
+@onready var q_status_label: Label = $RootControl/ActionHotbarPanel/HBox/QSlot/VBox/StatusLabel
+@onready var q_bar: ProgressBar = $RootControl/ActionHotbarPanel/HBox/QSlot/VBox/Bar
+@onready var e_slot: PanelContainer = $RootControl/ActionHotbarPanel/HBox/ESlot
+@onready var e_title_label: Label = $RootControl/ActionHotbarPanel/HBox/ESlot/VBox/TitleLabel
+@onready var e_status_label: Label = $RootControl/ActionHotbarPanel/HBox/ESlot/VBox/StatusLabel
+@onready var e_bar: ProgressBar = $RootControl/ActionHotbarPanel/HBox/ESlot/VBox/Bar
+@onready var r_slot: PanelContainer = $RootControl/ActionHotbarPanel/HBox/RSlot
+@onready var r_title_label: Label = $RootControl/ActionHotbarPanel/HBox/RSlot/VBox/TitleLabel
+@onready var r_status_label: Label = $RootControl/ActionHotbarPanel/HBox/RSlot/VBox/StatusLabel
+@onready var r_bar: ProgressBar = $RootControl/ActionHotbarPanel/HBox/RSlot/VBox/Bar
 
 @onready var wave_label: Label = $RootControl/TopCenterPanel/VBox/WaveLabel
 @onready var enemies_label: Label = $RootControl/TopCenterPanel/VBox/EnemiesLabel
@@ -145,6 +167,11 @@ func _ready() -> void:
 	EventBus.momentum_updated.connect(_on_momentum_updated)
 	EventBus.world_event_toast.connect(_on_world_event_toast)
 	EventBus.stronghold_progress_changed.connect(_on_stronghold_progress_changed)
+	EventBus.speed_boost_changed.connect(_on_speed_boost_changed)
+	EventBus.overload_changed.connect(_on_overload_changed)
+	EventBus.core_evolution_changed.connect(_on_core_evolution_changed)
+	EventBus.active_abilities_updated.connect(_on_active_abilities_updated)
+	EventBus.ability_triggered.connect(_on_ability_triggered)
 
 	resume_button.pressed.connect(_toggle_pause)
 	volume_slider.value_changed.connect(_on_volume_changed)
@@ -224,7 +251,15 @@ func _apply_medieval_styles() -> void:
 	world_event_banner.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.10, 0.13, 0.94), Color(1.0, 0.84, 0.34, 0.92)))
 	boss_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.16, 0.08, 0.09, 0.92), Color(0.88, 0.28, 0.25, 0.9)))
 	onboarding_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.10, 0.12, 0.15, 0.92), Color(0.95, 0.76, 0.30, 0.9)))
+	action_hotbar_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.095, 0.12, 0.90), Color(0.878, 0.682, 0.235, 0.80)))
 	controls_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.1, 0.12, 0.78), Color(0.45, 0.5, 0.55, 0.55)))
+
+	var slot_style: StyleBoxFlat = _make_button_style(Color(0.12, 0.14, 0.18, 0.94), Color(0.42, 0.48, 0.56, 0.75), 1)
+	boost_slot.add_theme_stylebox_override("panel", _make_button_style(Color(0.14, 0.14, 0.10, 0.94), Color(0.95, 0.76, 0.26, 0.85), 1))
+	space_slot.add_theme_stylebox_override("panel", _make_button_style(Color(0.10, 0.15, 0.20, 0.94), Color(0.28, 0.75, 0.98, 0.85), 1))
+	q_slot.add_theme_stylebox_override("panel", slot_style)
+	e_slot.add_theme_stylebox_override("panel", slot_style)
+	r_slot.add_theme_stylebox_override("panel", slot_style)
 
 	var modal_style: StyleBoxFlat = _make_panel_style(Color(0.10, 0.115, 0.135, 0.96), Color(0.878, 0.682, 0.235, 0.85))
 	upgrade_panel.add_theme_stylebox_override("panel", modal_style)
@@ -244,6 +279,16 @@ func _apply_medieval_styles() -> void:
 	shrapnel_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.22, 0.714, 1.0, 1.0)))
 	momentum_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.98, 0.68, 0.22, 1.0)))
 	combo_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(1.0, 0.85, 0.28, 1.0)))
+	boost_bar.add_theme_stylebox_override("background", bar_bg)
+	space_bar.add_theme_stylebox_override("background", bar_bg)
+	q_bar.add_theme_stylebox_override("background", bar_bg)
+	e_bar.add_theme_stylebox_override("background", bar_bg)
+	r_bar.add_theme_stylebox_override("background", bar_bg)
+	boost_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.98, 0.76, 0.24, 1.0)))
+	space_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.22, 0.74, 1.0, 1.0)))
+	q_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(1.0, 0.46, 0.18, 1.0)))
+	e_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.86, 0.76, 0.30, 1.0)))
+	r_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.32, 0.84, 1.0, 1.0)))
 
 
 func _mount_minimap_widget() -> void:
@@ -381,20 +426,110 @@ func _on_core_stats_changed(
 	parts_label.text = "Bauteile: %d / %d" % [attached_count, max_sockets]
 	mass_speed_label.text = "Masse: %d kg  |  Tempo: %d%%" % [int(round(total_mass)), int(round(speed_ratio * 100.0))]
 	shrapnel_bar.value = shrapnel_cd_ratio * 100.0
+	space_bar.value = shrapnel_cd_ratio * 100.0
 	if shrapnel_cd_ratio >= 0.99 and attached_count > 0:
 		shrapnel_label.text = "[LEERTASTE] Salve (Tap) / Nova (Halten)"
-		hint_label.text = "[WASD] Rollen  |  [RMB] Magnet  |  [Leertaste] Salve (Tap) / Nova (Halten): BEREIT  |  [ESC] Pause"
+		space_status_label.text = "Salve / Nova BEREIT"
+		hint_label.text = "[WASD] Rollen  |  [Shift] Boost  |  [RMB] Magnet  |  [Space] Salve/Nova BEREIT  |  [Q/E/R] Skills  |  [ESC] Pause"
 	elif attached_count <= 0:
 		shrapnel_label.text = "[LEERTASTE] Keine Teile angedockt"
-		hint_label.text = "[WASD] Rollen  |  [RMB] Magnet (Teile sammeln!)  |  [Leertaste] Salve/Nova  |  [ESC] Pause"
+		space_status_label.text = "Teile sammeln!"
+		hint_label.text = "[WASD] Rollen  |  [Shift] Boost  |  [RMB] Magnet  |  [Space] Salve/Nova  |  [Q/E/R] Skills  |  [ESC] Pause"
 	else:
 		var pct: int = int(round(shrapnel_cd_ratio * 100.0))
 		shrapnel_label.text = "[LEERTASTE] Runen-Salve laedt (%d%%)" % pct
-		hint_label.text = "[WASD] Rollen  |  [RMB] Magnet  |  [Leertaste] Salve/Nova laedt: %d%%  |  [ESC] Pause" % pct
+		space_status_label.text = "Laedt %d%%" % pct
+		hint_label.text = "[WASD] Rollen  |  [Shift] Boost  |  [RMB] Magnet  |  [Space] Salve/Nova: %d%%  |  [Q/E/R] Skills  |  [ESC] Pause" % pct
 
 
 func _on_temp_armor_changed(current_armor: float) -> void:
 	_temp_armor = current_armor
+
+
+func _on_speed_boost_changed(stamina_ratio: float, is_boosting: bool, is_exhausted: bool) -> void:
+	boost_bar.value = clampf(stamina_ratio, 0.0, 1.0) * 100.0
+	if is_boosting:
+		boost_status_label.text = "AKTIV!"
+		boost_status_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42, 1.0))
+	elif is_exhausted:
+		boost_status_label.text = "ERSCHOEPFT"
+		boost_status_label.add_theme_color_override("font_color", Color(1.0, 0.38, 0.28, 1.0))
+	else:
+		boost_status_label.text = "%d%% Bereit" % int(round(clampf(stamina_ratio, 0.0, 1.0) * 100.0))
+		boost_status_label.add_theme_color_override("font_color", Color(0.88, 0.90, 0.94, 1.0))
+
+
+func _on_overload_changed(overload_level: int, _overload_ratio: float, attached_count: int) -> void:
+	if overload_level <= 0:
+		overload_label.visible = false
+	elif overload_level == 1:
+		overload_label.visible = true
+		overload_label.text = "BELASTUNG: SCHWER (%d Teile, +Drift)" % attached_count
+		overload_label.add_theme_color_override("font_color", Color(1.0, 0.74, 0.25, 1.0))
+	else:
+		overload_label.visible = true
+		overload_label.text = "UEBERLADEN! (%d Teile, Teile brechen!)" % attached_count
+		overload_label.add_theme_color_override("font_color", Color(1.0, 0.28, 0.22, 1.0))
+
+
+func _on_core_evolution_changed(stage: int, dominant_theme: String, aura_color: Color) -> void:
+	var names: Array[String] = ["Roh", "Erwacht", "Runen-Panzer", "Koloss", "Kriegsgott"]
+	var sname: String = names[clampi(stage, 0, names.size() - 1)]
+	evolution_label.text = "Runenstein: Stufe %d (%s | %s)" % [stage, sname, dominant_theme]
+	evolution_label.add_theme_color_override("font_color", aura_color.lightened(0.25))
+
+
+func _on_active_abilities_updated(slots: Array[Dictionary]) -> void:
+	for spec: Dictionary in slots:
+		var slot_key: String = str(spec.get("slot", ""))
+		var unlocked: bool = bool(spec.get("unlocked", false))
+		var aname: String = str(spec.get("name", ""))
+		var req: String = str(spec.get("req", ""))
+		var cd_rem: float = float(spec.get("cd_remaining", 0.0))
+		var cd_ratio: float = float(spec.get("cd_ratio", 0.0))
+
+		var slot_panel: PanelContainer = null
+		var t_lbl: Label = null
+		var s_lbl: Label = null
+		var bar: ProgressBar = null
+		var accent: Color = Color(0.95, 0.76, 0.28, 0.90)
+		match slot_key:
+			"Q":
+				slot_panel = q_slot; t_lbl = q_title_label; s_lbl = q_status_label; bar = q_bar
+				accent = Color(1.0, 0.48, 0.20, 0.92)
+			"E":
+				slot_panel = e_slot; t_lbl = e_title_label; s_lbl = e_status_label; bar = e_bar
+				accent = Color(0.95, 0.78, 0.26, 0.92)
+			"R":
+				slot_panel = r_slot; t_lbl = r_title_label; s_lbl = r_status_label; bar = r_bar
+				accent = Color(0.32, 0.86, 1.0, 0.92)
+		if slot_panel == null or t_lbl == null or s_lbl == null or bar == null:
+			continue
+
+		if unlocked:
+			t_lbl.text = "[%s] %s" % [slot_key, aname]
+			t_lbl.add_theme_color_override("font_color", accent.lightened(0.18))
+			if cd_rem <= 0.05:
+				s_lbl.text = "BEREIT"
+				s_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.56, 1.0))
+				bar.value = 100.0
+				slot_panel.add_theme_stylebox_override("panel", _make_button_style(Color(0.14, 0.17, 0.21, 0.96), accent, 2))
+			else:
+				s_lbl.text = "%.1fs" % cd_rem
+				s_lbl.add_theme_color_override("font_color", Color(0.86, 0.84, 0.76, 1.0))
+				bar.value = cd_ratio * 100.0
+				slot_panel.add_theme_stylebox_override("panel", _make_button_style(Color(0.11, 0.13, 0.16, 0.92), Color(0.45, 0.48, 0.54, 0.75), 1))
+		else:
+			t_lbl.text = "[%s] %s" % [slot_key, aname]
+			t_lbl.add_theme_color_override("font_color", Color(0.62, 0.65, 0.70, 1.0))
+			s_lbl.text = req
+			s_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.64, 1.0))
+			bar.value = 0.0
+			slot_panel.add_theme_stylebox_override("panel", _make_button_style(Color(0.10, 0.11, 0.14, 0.88), Color(0.34, 0.37, 0.42, 0.65), 1))
+
+
+func _on_ability_triggered(slot_key: String, _ability_id: String, display_name: String) -> void:
+	_show_toast("[%s] %s!" % [slot_key, display_name])
 
 
 func _on_wave_started(wave_number: int, wave_title: String, total_enemies: int) -> void:
@@ -760,3 +895,13 @@ func _exit_tree() -> void:
 		EventBus.world_event_toast.disconnect(_on_world_event_toast)
 	if EventBus.stronghold_progress_changed.is_connected(_on_stronghold_progress_changed):
 		EventBus.stronghold_progress_changed.disconnect(_on_stronghold_progress_changed)
+	if EventBus.speed_boost_changed.is_connected(_on_speed_boost_changed):
+		EventBus.speed_boost_changed.disconnect(_on_speed_boost_changed)
+	if EventBus.overload_changed.is_connected(_on_overload_changed):
+		EventBus.overload_changed.disconnect(_on_overload_changed)
+	if EventBus.core_evolution_changed.is_connected(_on_core_evolution_changed):
+		EventBus.core_evolution_changed.disconnect(_on_core_evolution_changed)
+	if EventBus.active_abilities_updated.is_connected(_on_active_abilities_updated):
+		EventBus.active_abilities_updated.disconnect(_on_active_abilities_updated)
+	if EventBus.ability_triggered.is_connected(_on_ability_triggered):
+		EventBus.ability_triggered.disconnect(_on_ability_triggered)

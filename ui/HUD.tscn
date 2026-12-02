@@ -20,7 +20,7 @@ layout_mode = 1
 offset_left = 16.0
 offset_top = 16.0
 offset_right = 352.0
-offset_bottom = 222.0
+offset_bottom = 268.0
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="RootControl/TopLeftPanel"]
@@ -47,6 +47,19 @@ text = "Bauteile: 0 / 42"
 [node name="MassSpeedLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
 layout_mode = 2
 text = "Masse: 10 kg  |  Tempo: 100%"
+
+[node name="EvolutionLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.88, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "Runenstein: Stufe 0 (Roh)"
+
+[node name="OverloadLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.72, 0.25, 1)
+theme_override_font_sizes/font_size = 13
+text = "BELASTUNG: SCHWER"
 
 [node name="MomentumLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
 layout_mode = 2
@@ -76,9 +89,9 @@ show_percentage = false
 visible = false
 layout_mode = 1
 offset_left = 16.0
-offset_top = 232.0
+offset_top = 278.0
 offset_right = 276.0
-offset_bottom = 294.0
+offset_bottom = 340.0
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="RootControl/ComboPanel"]
@@ -281,9 +294,9 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -430.0
-offset_top = -108.0
+offset_top = -188.0
 offset_right = 430.0
-offset_bottom = -62.0
+offset_bottom = -142.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -292,8 +305,179 @@ mouse_filter = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.88, 0.48, 1)
 theme_override_font_sizes/font_size = 15
-text = "WASD: Rollen | RMB: Magnet | Leertaste Tippen: Salve+Dash | Leertaste Halten: 360°-Nova"
+text = "WASD: Rollen | Shift: Boost | RMB: Magnet | Space: Salve/Nova | Q/E/R: Kombo-Faehigkeiten"
 horizontal_alignment = 1
+
+[node name="ActionHotbarPanel" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -420.0
+offset_top = -134.0
+offset_right = 420.0
+offset_bottom = -60.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="HBox" type="HBoxContainer" parent="RootControl/ActionHotbarPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="BoostSlot" type="PanelContainer" parent="RootControl/ActionHotbarPanel/HBox"]
+custom_minimum_size = Vector2(148, 56)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/ActionHotbarPanel/HBox/BoostSlot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/BoostSlot/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.84, 0.36, 1)
+theme_override_font_sizes/font_size = 12
+text = "[SHIFT] Ramm-Boost"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/BoostSlot/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "100% Bereit"
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="RootControl/ActionHotbarPanel/HBox/BoostSlot/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="SpaceSlot" type="PanelContainer" parent="RootControl/ActionHotbarPanel/HBox"]
+custom_minimum_size = Vector2(154, 56)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/ActionHotbarPanel/HBox/SpaceSlot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/SpaceSlot/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.50, 0.86, 1.0, 1)
+theme_override_font_sizes/font_size = 12
+text = "[SPACE] Salve / Nova"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/SpaceSlot/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Bereit"
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="RootControl/ActionHotbarPanel/HBox/SpaceSlot/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="QSlot" type="PanelContainer" parent="RootControl/ActionHotbarPanel/HBox"]
+custom_minimum_size = Vector2(162, 56)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/ActionHotbarPanel/HBox/QSlot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/QSlot/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.68, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "[Q] Feuer/Pulver"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/QSlot/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "3x Holz / 2x Pulver"
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="RootControl/ActionHotbarPanel/HBox/QSlot/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+value = 0.0
+show_percentage = false
+
+[node name="ESlot" type="PanelContainer" parent="RootControl/ActionHotbarPanel/HBox"]
+custom_minimum_size = Vector2(162, 56)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/ActionHotbarPanel/HBox/ESlot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/ESlot/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.68, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "[E] Klinge/Beben"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/ESlot/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "3x Stein / 2x Klinge"
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="RootControl/ActionHotbarPanel/HBox/ESlot/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+value = 0.0
+show_percentage = false
+
+[node name="RSlot" type="PanelContainer" parent="RootControl/ActionHotbarPanel/HBox"]
+custom_minimum_size = Vector2(162, 56)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/ActionHotbarPanel/HBox/RSlot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/RSlot/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.68, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "[R] Sperrfeuer/Arkan"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="RootControl/ActionHotbarPanel/HBox/RSlot/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "3x Fern / 2x Kristall"
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="RootControl/ActionHotbarPanel/HBox/RSlot/VBox"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+value = 0.0
+show_percentage = false
 
 [node name="BottomControlsPanel" type="PanelContainer" parent="RootControl"]
 layout_mode = 1
@@ -302,9 +486,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -460.0
+offset_left = -480.0
 offset_top = -54.0
-offset_right = 460.0
+offset_right = 480.0
 offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -312,7 +496,7 @@ mouse_filter = 2
 
 [node name="HintLabel" type="Label" parent="RootControl/BottomControlsPanel"]
 layout_mode = 2
-text = "[WASD] Rollen  |  [Rechtsklick] Assimilieren  |  [Leertaste tippen] Salve + Dash  |  [Halten] 360°-Nova  |  [ESC] Pause"
+text = "[WASD] Rollen  |  [Shift] Boost  |  [RMB] Assimilieren  |  [Space] Salve/Nova  |  [Q/E/R] Kombo-Skills  |  [ESC] Pause"
 horizontal_alignment = 1
 
 [node name="UpgradeOverlay" type="ColorRect" parent="RootControl"]

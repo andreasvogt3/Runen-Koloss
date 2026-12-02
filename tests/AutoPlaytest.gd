@@ -34,6 +34,12 @@ var _momentum_events: int = 0
 var _combo_events: int = 0
 var _minimap_ok: bool = false
 var _dist_traveled: float = 0.0
+var _boost_events: int = 0
+var _max_enemies_alive: int = 0
+var _overload_reached: int = 0
+var _max_evo_stage: int = 0
+var _abilities_triggered: int = 0
+var _hazards_found: int = 0
 
 
 func _initialize() -> void:
@@ -51,6 +57,10 @@ func _setup_playtest() -> void:
 		eb.poi_registered.connect(_on_poi_registered)
 		eb.momentum_updated.connect(_on_momentum_updated)
 		eb.combo_updated.connect(_on_combo_updated)
+		eb.speed_boost_changed.connect(_on_speed_boost_changed)
+		eb.overload_changed.connect(_on_overload_changed)
+		eb.core_evolution_changed.connect(_on_core_evolution_changed)
+		eb.ability_triggered.connect(_on_ability_triggered)
 
 	_test_savegame_roundtrip()
 
@@ -108,6 +118,24 @@ func _on_combo_updated(combo_count: int, _mult: float, _ratio: float) -> void:
 		_combo_events += 1
 
 
+func _on_speed_boost_changed(_stamina: float, is_boosting: bool, _exhausted: bool) -> void:
+	if is_boosting:
+		_boost_events += 1
+
+
+func _on_overload_changed(overload_level: int, _ratio: float, _count: int) -> void:
+	if overload_level >= 1:
+		_overload_reached += 1
+
+
+func _on_core_evolution_changed(stage: int, _theme: String, _col: Color) -> void:
+	_max_evo_stage = maxi(_max_evo_stage, stage)
+
+
+func _on_ability_triggered(_slot: String, _id: String, _name: String) -> void:
+	_abilities_triggered += 1
+
+
 func _start_mission(mid: int) -> void:
 	_cleanup_arena()
 	_release_all_inputs()
@@ -134,6 +162,7 @@ func _start_mission(mid: int) -> void:
 	if hud != null and hud.has_method("get_minimap_widget"):
 		if hud.call("get_minimap_widget") != null:
 			_minimap_ok = true
+	_hazards_found += get_nodes_in_group("world_hazards").size()
 	_step_in_mission = 0
 	if _core != null:
 		_prev_core_pos = _core.global_position
@@ -150,7 +179,7 @@ func _cleanup_arena() -> void:
 
 
 func _release_all_inputs() -> void:
-	for act: String in ["move_forward", "move_back", "move_left", "move_right", "magnet_pull", "shrapnel_blast"]:
+	for act: String in ["move_forward", "move_back", "move_left", "move_right", "magnet_pull", "shrapnel_blast", "speed_boost", "ability_q", "ability_e", "ability_r"]:
 		Input.action_release(act)
 
 
@@ -177,16 +206,33 @@ func _process(_delta: float) -> bool:
 
 	_step_in_mission += 1
 	_total_steps += 1
+	_max_enemies_alive = maxi(_max_enemies_alive, get_nodes_in_group("enemies").size())
 
 	if _step_in_mission <= 12:
 		Input.action_press("magnet_pull")
 		Input.action_press("move_forward")
 		Input.action_press("move_right")
+		if _step_in_mission >= 8 and _step_in_mission <= 11:
+			Input.action_press("speed_boost")
+		else:
+			Input.action_release("speed_boost")
 		if _mission_idx == 1 and _step_in_mission == 6:
 			_trigger_synergy_test_parts()
 	elif _step_in_mission <= 24:
+		Input.action_release("speed_boost")
 		Input.action_release("magnet_pull")
 		Input.action_release("move_right")
+		if _mission_idx == 1:
+			if _step_in_mission == 14:
+				Input.action_press("ability_q")
+			elif _step_in_mission == 15:
+				Input.action_release("ability_q")
+				Input.action_press("ability_e")
+			elif _step_in_mission == 16:
+				Input.action_release("ability_e")
+				Input.action_press("ability_r")
+			elif _step_in_mission == 17:
+				Input.action_release("ability_r")
 		if _step_in_mission > 18:
 			Input.action_release("move_forward")
 		Input.action_press("move_left")
@@ -263,6 +309,28 @@ func _process(_delta: float) -> bool:
 			if _combo_events < 1:
 				push_error("AutoPlaytest: Expected >=1 combo event, got %d" % _combo_events)
 				_errors += 1
+			if _boost_events < 1:
+				push_error("AutoPlaytest: Expected >=1 boost event, got %d" % _boost_events)
+				_errors += 1
+			if _max_enemies_alive < 12:
+				push_error("AutoPlaytest: Expected max_enemies_alive >= 12, got %d" % _max_enemies_alive)
+				_errors += 1
+			if _overload_reached < 1:
+				push_error("AutoPlaytest: Expected >=1 overload transition, got %d" % _overload_reached)
+				_errors += 1
+			if _max_evo_stage < 2:
+				push_error("AutoPlaytest: Expected max_evo_stage >= 2, got %d" % _max_evo_stage)
+				_errors += 1
+			if _abilities_triggered < 2:
+				push_error("AutoPlaytest: Expected >=2 Q/E/R ability triggers, got %d" % _abilities_triggered)
+				_errors += 1
+			if _hazards_found < 10:
+				push_error("AutoPlaytest: Expected hazards_found >= 10 across 10 missions, got %d" % _hazards_found)
+				_errors += 1
+			var final_avg_ms: float = (float(_total_step_us) / float(maxi(_total_steps, 1))) / 1000.0
+			if final_avg_ms >= 2.0:
+				push_error("AutoPlaytest: Expected avg_step_ms < 2.0, got %.3f" % final_avg_ms)
+				_errors += 1
 			_release_all_inputs()
 			_cleanup_arena()
 			_arena_scene = null
@@ -288,7 +356,20 @@ func _trigger_synergy_test_parts() -> void:
 		"res://parts/resources/ballista.tres",
 		"res://parts/resources/ballista.tres",
 		"res://parts/resources/ballista.tres",
-		"res://parts/resources/wood_palisade.tres"
+		"res://parts/resources/wood_palisade.tres",
+		"res://parts/resources/powder_barrel.tres",
+		"res://parts/resources/powder_barrel.tres",
+		"res://parts/resources/windmill_blade.tres",
+		"res://parts/resources/windmill_blade.tres",
+		"res://parts/resources/rune_crystal.tres",
+		"res://parts/resources/rune_crystal.tres",
+		"res://parts/resources/castle_merlon.tres",
+		"res://parts/resources/castle_merlon.tres",
+		"res://parts/resources/castle_merlon.tres",
+		"res://parts/resources/wood_shield.tres",
+		"res://parts/resources/wood_shield.tres",
+		"res://parts/resources/iron_ram.tres",
+		"res://parts/resources/iron_ram.tres"
 	]
 	for p: String in test_paths:
 		var pd: Resource = load(p) as Resource
@@ -354,6 +435,12 @@ func _finish_and_quit() -> void:
 		"minimap_ok": _minimap_ok,
 		"momentum_events": _momentum_events,
 		"combo_events": _combo_events,
+		"boost_events": _boost_events,
+		"max_enemies_alive": _max_enemies_alive,
+		"overload_reached": _overload_reached,
+		"max_evo_stage": _max_evo_stage,
+		"abilities_triggered": _abilities_triggered,
+		"hazards_found": _hazards_found,
 		"dist_traveled": snappedf(_dist_traveled, 0.1),
 		"avg_step_ms": snappedf(avg_ms, 0.001)
 	}

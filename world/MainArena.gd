@@ -32,6 +32,7 @@ const CAMP_SPAWN_RADIUS: float = 44.0
 const MAX_ACTIVE_CAMPS: int = 36
 const POI_SCRIPT_PATH: String = "res://world/WorldPOI.gd"
 const HAZARD_SCRIPT_PATH: String = "res://world/WorldHazard.gd"
+const ABILITY_MANAGER_PATH: String = "res://systems/ActiveAbilityManager.gd"
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $DirectionalLight3D
@@ -62,6 +63,7 @@ var _strongholds_total: int = 0
 var _strongholds_destroyed: int = 0
 var _biome_hazard_timer: float = 7.5
 var _pending_biome_strikes: Array[Dictionary] = []
+var _ability_manager: Node = null
 
 
 func _ready() -> void:
@@ -85,6 +87,13 @@ func _ready() -> void:
 
 	core.set_world_references(parts_container, synergy_manager)
 	synergy_manager.set_socket_manager(core.socket_manager)
+	var ab_script: Script = load(ABILITY_MANAGER_PATH) as Script
+	if ab_script != null:
+		_ability_manager = ab_script.new() as Node
+		if _ability_manager != null:
+			_ability_manager.name = "ActiveAbilityManager"
+			add_child(_ability_manager)
+			_ability_manager.call("setup", core, core.socket_manager)
 	juice_manager.register_camera(main_camera)
 	wave_spawner.setup_references(enemies_container, spawn_points)
 	wave_spawner.configure_for_mission(_current_mission)
