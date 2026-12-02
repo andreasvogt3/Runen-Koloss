@@ -61,7 +61,7 @@
 
 - [x] **Phase 0:** Analyse & `DESIGN_OVERHAUL.md` erstellt
 - [x] **Block 1:** 5 Custom Stylized Shaders (`terrain_splat`, `medieval_water`, `stylized_grass`, `banner_wave`, `rune_energy`)
-- [ ] **Block 2:** `320m × 320m` Weltenbau, Vertex-Splatting, geschwungene Straßen, 10 Distrikt-Layouts & `MultiMesh`-Vegetation (`WorldFoliageBuilder.gd`)
+- [x] **Block 2:** `320m × 320m` Weltenbau, Vertex-Splatting, geschwungene Straßen, 10 Distrikt-Layouts & `MultiMesh`-Vegetation (`WorldFoliageBuilder.gd`)
 - [ ] **Block 3:** Dynamische Weltgrenzen, Schwung- & Combo-System, Distrikt-Garnisonen, Elite-Champions & Sektor-Spawning
 - [ ] **Block 4:** 6 interaktive Welt-POIs (`WorldPOI.gd`), Domino-Einsturz + Ruinen, Look-Ahead-Kamera & Biom-Luftpartikel
 - [ ] **Block 5:** Art-Direction-Harmonisierung, shader-gestützte Materialien, flatternde Banner, Landmark-Bauten & `320m`-Post-Processing
