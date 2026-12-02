@@ -17,6 +17,14 @@ const CORE_RAM_DAMAGE: float = 10.0
 const SHRAPNEL_INNER_RADIUS: float = 6.2
 const SHRAPNEL_INNER_DAMAGE: float = 32.0
 const SHRAPNEL_INNER_KNOCKBACK: float = 18.0
+const SALVO_MAX_PARTS: int = 5
+const SALVO_COOLDOWN: float = 1.1
+const NOVA_HOLD_THRESHOLD: float = 0.35
+const NOVA_COOLDOWN: float = 2.6
+const NOVA_RADIUS: float = 9.5
+const DASH_SPEED: float = 25.0
+const DASH_DURATION: float = 0.18
+const DASH_IFRAMES: float = 0.25
 const AVALANCHE_PEAK_THRESHOLD: float = 3.2
 const AVALANCHE_STOP_THRESHOLD: float = 1.65
 const AVALANCHE_COOLDOWN: float = 2.4
@@ -56,6 +64,12 @@ var _parts_container: Node3D = null
 var _ram_cooldowns: Dictionary = {}
 var _synergy_manager: Node = null
 var _squash_tween: Tween = null
+var _shrapnel_holding: bool = false
+var _shrapnel_hold_time: float = 0.0
+var _nova_fired_while_holding: bool = false
+var _dash_timer: float = 0.0
+var _dash_vel: Vector3 = Vector3.ZERO
+var _nova_charge_mesh: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -65,6 +79,7 @@ func _ready() -> void:
 	VisualBuilder.build_core_visual(visual_pivot)
 	_aura_mesh = VisualBuilder.build_magnet_aura(magnet_aura_root)
 	magnet_aura_root.visible = false
+	_build_nova_charge_ring()
 
 	EventBus.upgrade_selected.connect(_on_upgrade_selected)
 	EventBus.part_attached.connect(_on_parts_changed)
@@ -111,6 +126,21 @@ func add_temp_armor(amount: float, duration: float = 6.0) -> void:
 	EventBus.temp_armor_changed.emit(temp_armor)
 
 
+func _build_nova_charge_ring() -> void:
+	_nova_charge_mesh = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 1.0
+	cyl.bottom_radius = 1.0
+	cyl.height = 0.08
+	cyl.radial_segments = 28
+	_nova_charge_mesh.mesh = cyl
+	_nova_charge_mesh.material_override = VisualBuilder.make_material(VisualBuilder.COL_GOLD, 2.0, 0.0, 0.35, 0.38)
+	_nova_charge_mesh.position = Vector3(0.0, -0.42, 0.0)
+	_nova_charge_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_nova_charge_mesh.visible = false
+	add_child(_nova_charge_mesh)
+
+
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
@@ -118,6 +148,7 @@ func _physics_process(delta: float) -> void:
 	_shrapnel_cd = maxf(_shrapnel_cd - delta, 0.0)
 	_invuln_timer = maxf(_invuln_timer - delta, 0.0)
 	_avalanche_cd = maxf(_avalanche_cd - delta, 0.0)
+	_dash_timer = maxf(_dash_timer - delta, 0.0)
 	if temp_armor > 0.0:
 		_temp_armor_timer -= delta
 		if _temp_armor_timer <= 0.0:
@@ -130,7 +161,10 @@ func _physics_process(delta: float) -> void:
 	var speed_ratio: float = get_speed_ratio()
 	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus())
 
-	if move_dir.length_squared() > 0.01:
+	if _dash_timer > 0.0:
+		velocity.x = _dash_vel.x
+		velocity.z = _dash_vel.z
+	elif move_dir.length_squared() > 0.01:
 		var accel: float = BASE_ACCEL * (0.50 + 0.50 * speed_ratio)
 		var horiz_v: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
 		if horiz_v.length_squared() > 1.0 and horiz_v.normalized().dot(move_dir.normalized()) < 0.0:
@@ -152,7 +186,7 @@ func _physics_process(delta: float) -> void:
 	_update_visual_roll(delta)
 	_process_avalanche_synergy(delta, input_vec)
 	_process_magnet_pull(delta)
-	_process_shrapnel_input()
+	_process_shrapnel_input(delta, input_vec)
 	_process_core_ramming()
 
 	socket_manager.rotate_y(SOCKET_SPIN_SPEED * delta)
@@ -257,7 +291,7 @@ func _attract_nearby_loose_parts(eff_radius: float) -> void:
 		var part: BasePart = node as BasePart
 		if part == null:
 			continue
-		if part.state != BasePart.PartState.LOOSE:
+		if not part.can_be_magnet_pulled():
 			continue
 		var dx: float = part.global_position.x - global_position.x
 		var dz: float = part.global_position.z - global_position.z
@@ -268,22 +302,97 @@ func _attract_nearby_loose_parts(eff_radius: float) -> void:
 				part.start_pull(sock_node, sock_idx, socket_manager, self)
 
 
-func _process_shrapnel_input() -> void:
-	if not Input.is_action_just_pressed("shrapnel_blast"):
-		return
-	if _shrapnel_cd > 0.0:
-		return
-	if socket_manager.get_attached_count() <= 0:
+func _get_aim_direction(input_vec: Vector2) -> Vector3:
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		var cam: Camera3D = vp.get_camera_3d()
+		if cam != null:
+			var mouse_pos: Vector2 = vp.get_mouse_position()
+			var ray_origin: Vector3 = cam.project_ray_origin(mouse_pos)
+			var ray_dir: Vector3 = cam.project_ray_normal(mouse_pos)
+			var ground_plane: Plane = Plane(Vector3.UP, global_position.y)
+			var hit_variant: Variant = ground_plane.intersects_ray(ray_origin, ray_dir)
+			if hit_variant is Vector3:
+				var hit_pt: Vector3 = hit_variant as Vector3
+				var to_mouse: Vector3 = Vector3(hit_pt.x - global_position.x, 0.0, hit_pt.z - global_position.z)
+				if to_mouse.length_squared() > 0.25:
+					return to_mouse.normalized()
+	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
+	if move_dir.length_squared() > 0.04:
+		return move_dir.normalized()
+	var vel_dir: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+	if vel_dir.length_squared() > 0.2:
+		return vel_dir.normalized()
+	return Vector3.FORWARD
+
+
+func _process_shrapnel_input(delta: float, input_vec: Vector2) -> void:
+	if Input.is_action_just_pressed("shrapnel_blast"):
+		_shrapnel_holding = true
+		_shrapnel_hold_time = 0.0
+		_nova_fired_while_holding = false
+
+	if _shrapnel_holding and Input.is_action_pressed("shrapnel_blast"):
+		_shrapnel_hold_time += delta
+		if _nova_charge_mesh != null:
+			if _shrapnel_hold_time >= 0.08 and _shrapnel_cd <= 0.0 and socket_manager.get_attached_count() > 0 and not _nova_fired_while_holding:
+				var ratio: float = clampf(_shrapnel_hold_time / NOVA_HOLD_THRESHOLD, 0.1, 1.0)
+				_nova_charge_mesh.visible = true
+				var ring_s: float = lerpf(1.6, NOVA_RADIUS * 0.65, ratio)
+				_nova_charge_mesh.scale = Vector3(ring_s, 1.0, ring_s)
+			else:
+				_nova_charge_mesh.visible = false
+
+		if _shrapnel_hold_time >= NOVA_HOLD_THRESHOLD and not _nova_fired_while_holding:
+			_nova_fired_while_holding = true
+			if _nova_charge_mesh != null:
+				_nova_charge_mesh.visible = false
+			_fire_emergency_nova()
 		return
 
-	_shrapnel_cd = shrapnel_cooldown_duration
-	var fired_count: int = socket_manager.blast_all_parts(global_position, shrapnel_damage_mult, _parts_container)
+	if _shrapnel_holding and not Input.is_action_pressed("shrapnel_blast"):
+		_shrapnel_holding = false
+		if _nova_charge_mesh != null:
+			_nova_charge_mesh.visible = false
+		if not _nova_fired_while_holding:
+			_fire_targeted_salvo(input_vec)
+		_shrapnel_hold_time = 0.0
+
+
+func _fire_targeted_salvo(input_vec: Vector2) -> void:
+	if _shrapnel_cd > 0.0 or socket_manager.get_attached_count() <= 0:
+		return
+	var aim_dir: Vector3 = _get_aim_direction(input_vec)
+	var fired_count: int = socket_manager.fire_targeted_salvo(global_position, aim_dir, SALVO_MAX_PARTS, shrapnel_damage_mult, _parts_container)
+	if fired_count <= 0:
+		return
+
+	_shrapnel_cd = minf(SALVO_COOLDOWN, shrapnel_cooldown_duration)
+	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
+	var dash_dir: Vector3 = move_dir.normalized() if move_dir.length_squared() > 0.04 else -aim_dir
+	_dash_vel = dash_dir * DASH_SPEED
+	_dash_timer = DASH_DURATION
+	_invuln_timer = maxf(_invuln_timer, DASH_IFRAMES)
+
+	var fx_parent: Node = get_tree().current_scene
+	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_RUNE_BLUE, 14, 8.0, 0.18)
+	_play_core_squash(0.95)
+	EventBus.request_screen_shake.emit(0.32, 0.16)
+	EventBus.shrapnel_fired.emit(global_position, fired_count)
+
+
+func _fire_emergency_nova() -> void:
+	if _shrapnel_cd > 0.0 or socket_manager.get_attached_count() <= 0:
+		return
+	_shrapnel_cd = maxf(NOVA_COOLDOWN, shrapnel_cooldown_duration)
+	var fired_count: int = socket_manager.blast_all_parts(global_position, shrapnel_damage_mult * 1.15, _parts_container)
 	if fired_count <= 0:
 		return
 
 	var fx_parent: Node = get_tree().current_scene
-	VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, SHRAPNEL_INNER_RADIUS, VisualBuilder.COL_RUNE_BLUE, 0.38)
-	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_RUNE_BLUE, 18, 9.0, 0.2)
+	VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, NOVA_RADIUS, VisualBuilder.COL_RUNE_BLUE, 0.45)
+	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_GOLD, 24, 10.5, 0.24)
+	_play_core_squash(1.2)
 
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(node):
@@ -292,14 +401,22 @@ func _process_shrapnel_input() -> void:
 		if enemy == null:
 			continue
 		var delta_xz: Vector3 = Vector3(enemy.global_position.x - global_position.x, 0.0, enemy.global_position.z - global_position.z)
-		if delta_xz.length() <= SHRAPNEL_INNER_RADIUS and enemy.has_method("take_damage"):
+		if delta_xz.length() <= NOVA_RADIUS and enemy.has_method("take_damage"):
 			var kb_dir: Vector3 = delta_xz.normalized() if delta_xz.length_squared() > 0.01 else Vector3.FORWARD
 			if enemy.has_method("on_shrapnel_hit"):
 				enemy.call("on_shrapnel_hit")
-			enemy.call("take_damage", SHRAPNEL_INNER_DAMAGE * shrapnel_damage_mult, kb_dir * SHRAPNEL_INNER_KNOCKBACK, false)
+			enemy.call("take_damage", SHRAPNEL_INNER_DAMAGE * 1.25 * shrapnel_damage_mult, kb_dir * 22.0, false)
 
-	EventBus.request_hit_stop.emit(0.04)
-	EventBus.request_screen_shake.emit(0.55, 0.28)
+	for node: Node in get_tree().get_nodes_in_group("enemy_projectiles"):
+		if not is_instance_valid(node):
+			continue
+		var proj: Node3D = node as Node3D
+		if proj != null and proj.global_position.distance_to(global_position) <= NOVA_RADIUS:
+			if proj.has_method("destroy_as_intercepted"):
+				proj.call("destroy_as_intercepted")
+
+	EventBus.request_hit_stop.emit(0.05)
+	EventBus.request_screen_shake.emit(0.65, 0.30)
 	EventBus.shrapnel_fired.emit(global_position, fired_count)
 
 

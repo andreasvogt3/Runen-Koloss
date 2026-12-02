@@ -209,6 +209,72 @@ func blast_all_parts(origin: Vector3, damage_mult: float, parts_container: Node3
 	return fired_count
 
 
+func fire_targeted_salvo(origin: Vector3, aim_dir: Vector3, max_parts: int, damage_mult: float, parts_container: Node3D) -> int:
+	cancel_all_pulling_reservations()
+	var flat_aim: Vector3 = Vector3(aim_dir.x, 0.0, aim_dir.z)
+	if flat_aim.length_squared() < 0.01:
+		flat_aim = Vector3.FORWARD
+	else:
+		flat_aim = flat_aim.normalized()
+
+	var candidates: Array[Dictionary] = []
+	for idx: int in range(_occupants.size()):
+		var raw_part: Variant = _occupants[idx]
+		if not is_instance_valid(raw_part):
+			_occupants[idx] = null
+			continue
+		var part: BasePart = raw_part as BasePart
+		if part == null or part.part_data == null:
+			continue
+		var score: int = _score_salvo_priority(part, _ring_indices[idx])
+		candidates.append({"idx": idx, "part": part, "score": score})
+
+	if candidates.is_empty():
+		return 0
+
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return (a["score"] as int) > (b["score"] as int)
+	)
+
+	var count: int = mini(max_parts, candidates.size())
+	var base_yaw: float = atan2(flat_aim.x, flat_aim.z)
+	var cone_half_rad: float = deg_to_rad(18.0)
+
+	for i: int in range(count):
+		var entry: Dictionary = candidates[i]
+		var idx: int = entry["idx"] as int
+		var part: BasePart = entry["part"] as BasePart
+		var t: float = 0.0 if count == 1 else (float(i) / float(count - 1)) * 2.0 - 1.0
+		var shot_yaw: float = base_yaw + t * cone_half_rad
+		var shot_dir: Vector3 = Vector3(sin(shot_yaw), 0.0, cos(shot_yaw)).normalized()
+
+		_occupants[idx] = null
+		var socket_node: Node3D = _sockets[idx]
+		if part.get_parent() == socket_node:
+			socket_node.remove_child(part)
+		if parts_container != null and is_instance_valid(parts_container):
+			parts_container.add_child(part)
+		var ring_offset: float = 1.25 + float(_ring_indices[idx]) * 0.45
+		part.global_position = Vector3(origin.x, origin.y, origin.z) + shot_dir * ring_offset
+		part.launch_as_shrapnel(shot_dir, damage_mult)
+		EventBus.part_detached.emit(part, part.part_data, idx)
+
+	return count
+
+
+func _score_salvo_priority(part: BasePart, ring_idx: int) -> int:
+	var score: int = ring_idx * 150
+	if part.is_burning and part.part_data.category == PartData.PartCategory.WOOD:
+		score += 1000
+	elif part.part_data.explodes_on_destroy:
+		score += 800
+	elif part.part_data.category == PartData.PartCategory.RANGED:
+		score -= 500
+	else:
+		score += 200
+	return score
+
+
 func merge_parts_into_trebuchet(parts_to_merge: Array[BasePart], trebuchet_data: PartData) -> BasePart:
 	if parts_to_merge.size() < 3 or trebuchet_data == null:
 		return null

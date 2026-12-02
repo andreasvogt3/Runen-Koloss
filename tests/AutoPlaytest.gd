@@ -3,7 +3,7 @@ extends SceneTree
 ## Automatisierter Headless-Playtest ueber alle 10 Missionen, Synergien, Bosse und Savegame-Logik.
 
 const MAIN_ARENA_PATH: String = "res://world/MainArena.tscn"
-const STEPS_PER_MISSION: int = 38
+const STEPS_PER_MISSION: int = 44
 
 var _mission_idx: int = 1
 var _step_in_mission: int = 0
@@ -16,6 +16,7 @@ var _warnings: int = 0
 var _stuck_frames: int = 0
 var _parts_attached_total: int = 0
 var _synergies_triggered: int = 0
+var _shrapnel_events: int = 0
 var _bosses_spawned: int = 0
 var _bosses_damaged: int = 0
 var _camps_damaged: int = 0
@@ -38,6 +39,7 @@ func _setup_playtest() -> void:
 		eb.part_attached.connect(_on_part_attached)
 		eb.synergy_activated.connect(_on_synergy_activated)
 		eb.boss_spawned.connect(_on_boss_spawned)
+		eb.shrapnel_fired.connect(_on_shrapnel_fired)
 
 	_test_savegame_roundtrip()
 
@@ -76,6 +78,10 @@ func _on_synergy_activated(_id: String, _name: String, _desc: String) -> void:
 
 func _on_boss_spawned(_name: String, _title: String, _hp: float, _phases: int) -> void:
 	_bosses_spawned += 1
+
+
+func _on_shrapnel_fired(_origin: Vector3, _count: int) -> void:
+	_shrapnel_events += 1
 
 
 func _start_mission(mid: int) -> void:
@@ -141,8 +147,17 @@ func _process(_delta: float) -> bool:
 		Input.action_press("move_left")
 		if _step_in_mission == 16:
 			_damage_a_camp()
-	elif _step_in_mission == 25:
+	elif _step_in_mission == 20:
+		# Kurzer Tap (<0.35s): Gezielte Salve + Dash
 		Input.action_press("shrapnel_blast")
+	elif _step_in_mission == 22:
+		Input.action_release("shrapnel_blast")
+	elif _step_in_mission == 25:
+		# Langes Halten (>=0.35s ueber 25+ Frames / direkt per Hold-Simulation auf Mission 1)
+		Input.action_press("shrapnel_blast")
+		if _mission_idx == 1 and _core != null and _core.has_method("_fire_emergency_nova"):
+			_core.set("_shrapnel_cd", 0.0)
+			_core.call("_fire_emergency_nova")
 	elif _step_in_mission == 27:
 		Input.action_release("shrapnel_blast")
 		var mm: Node = root.get_node_or_null("MissionManager")
@@ -180,6 +195,9 @@ func _process(_delta: float) -> bool:
 				_errors += 1
 			if _bosses_damaged < 10:
 				push_error("AutoPlaytest: Expected 10 bosses damaged, got %d" % _bosses_damaged)
+				_errors += 1
+			if _shrapnel_events < 2:
+				push_error("AutoPlaytest: Expected >=2 shrapnel salvo/nova events, got %d" % _shrapnel_events)
 				_errors += 1
 			_finish_and_quit()
 			return true
@@ -252,6 +270,7 @@ func _finish_and_quit() -> void:
 		"stuck_frames": _stuck_frames,
 		"parts_attached": _parts_attached_total,
 		"synergies_triggered": _synergies_triggered,
+		"shrapnel_events": _shrapnel_events,
 		"bosses_spawned": _bosses_spawned,
 		"bosses_damaged": _bosses_damaged,
 		"camps_damaged": _camps_damaged,

@@ -55,6 +55,7 @@ var _shrapnel_hit_ids: Array[int] = []
 
 var _burn_time_remaining: float = 0.0
 var _burn_spread_timer: float = 0.0
+var _magnet_lockout_timer: float = 0.0
 var _bob_phase: float = 0.0
 var _ram_cooldowns: Dictionary = {}
 var _fire_particles: CPUParticles3D = null
@@ -205,6 +206,10 @@ func is_attached() -> bool:
 	return state == PartState.ATTACHED
 
 
+func can_be_magnet_pulled() -> bool:
+	return state == PartState.LOOSE and _magnet_lockout_timer <= 0.0
+
+
 func start_pull(target_socket: Node3D, sock_idx: int, manager: Node, core: Node3D) -> void:
 	if state != PartState.LOOSE:
 		return
@@ -343,6 +348,9 @@ func _physics_process(delta: float) -> void:
 
 func _process_loose(delta: float) -> void:
 	_bob_phase += delta * 2.8
+	_magnet_lockout_timer = maxf(_magnet_lockout_timer - delta, 0.0)
+	if _loose_ring != null and is_instance_valid(_loose_ring):
+		_loose_ring.visible = _magnet_lockout_timer <= 0.0
 	if _loose_velocity.length_squared() > 0.01:
 		global_position += _loose_velocity * delta
 		_loose_velocity = _loose_velocity.lerp(Vector3.ZERO, minf(delta * LOOSE_FRICTION, 1.0))
@@ -503,8 +511,11 @@ func _process_shrapnel(delta: float) -> void:
 	visual_root.rotate_x(delta * 9.0)
 
 	var base_dmg: float = part_data.shrapnel_damage if part_data != null else 30.0
-	var dmg: float = base_dmg * _shrapnel_damage_mult
+	var weight_mult: float = 1.0 + (part_data.weight * 0.045 if part_data != null else 0.0)
+	var dmg: float = base_dmg * weight_mult * _shrapnel_damage_mult
 	var is_fire_hit: bool = is_burning or (part_data != null and part_data.causes_burn)
+	var is_stone: bool = part_data != null and part_data.category == PartData.PartCategory.STONE
+	var is_barrel: bool = part_data != null and part_data.explodes_on_destroy
 
 	for body: Node3D in hit_area.get_overlapping_bodies():
 		var id: int = body.get_instance_id()
@@ -518,16 +529,21 @@ func _process_shrapnel(delta: float) -> void:
 				hit_dmg *= part_data.structure_boss_damage_mult
 			if body.has_method("on_shrapnel_hit"):
 				body.call("on_shrapnel_hit")
+			if is_stone and body.has_method("apply_impale"):
+				body.call("apply_impale", 1.2)
+			if is_burning and part_data != null and part_data.category == PartData.PartCategory.WOOD:
+				EventBus.spawn_fire_zone.emit(body.global_position, 2.6, 3.6, 11.0)
 			body.call("take_damage", hit_dmg, _shrapnel_dir * 16.0, is_fire_hit)
 			EventBus.request_hit_stop.emit(0.04)
-			if _shrapnel_hits >= SHRAPNEL_MAX_PIERCE:
+			if is_barrel or _shrapnel_hits >= SHRAPNEL_MAX_PIERCE:
 				_explode_shrapnel()
 				return
 		elif body.is_in_group("destructible_camps") and body.has_method("take_damage"):
 			_shrapnel_hit_ids.append(id)
 			_shrapnel_hits += 1
-			body.call("take_damage", dmg)
-			if _shrapnel_hits >= SHRAPNEL_MAX_PIERCE:
+			var camp_mult: float = part_data.structure_boss_damage_mult if part_data != null else 1.0
+			body.call("take_damage", dmg * camp_mult)
+			if is_barrel or _shrapnel_hits >= SHRAPNEL_MAX_PIERCE:
 				_explode_shrapnel()
 				return
 
@@ -538,15 +554,28 @@ func _process_shrapnel(delta: float) -> void:
 func _explode_shrapnel() -> void:
 	if _is_destroyed:
 		return
-	_is_destroyed = true
 	var fx_parent: Node = get_tree().current_scene if get_tree() != null else get_parent()
 	var col: Color = part_data.color if part_data != null else VisualBuilder.COL_OAK
 	VisualBuilder.spawn_burst_particles(fx_parent, global_position, col, 14, 8.5, 0.22)
 	if part_data != null and part_data.causes_burn:
 		EventBus.spawn_fire_zone.emit(global_position, PITCH_FIRE_ZONE_RADIUS, PITCH_FIRE_ZONE_DURATION, PITCH_FIRE_ZONE_DPS)
 	if part_data != null and part_data.explodes_on_destroy:
+		_is_destroyed = true
 		_detonate_powder_barrel()
-	queue_free()
+		queue_free()
+		return
+	_revert_to_recyclable_loose()
+
+
+func _revert_to_recyclable_loose() -> void:
+	state = PartState.LOOSE
+	socket_index = -1
+	_target_socket_node = null
+	_magnet_lockout_timer = 1.5
+	_loose_velocity = -_shrapnel_dir * 3.8 + Vector3(randf_range(-2.2, 2.2), 0.0, randf_range(-2.2, 2.2))
+	visual_root.rotation = Vector3.ZERO
+	current_hp = maxf(current_hp, max_hp_scaled * 0.55)
+	_apply_state_collision()
 
 
 func _detonate_powder_barrel() -> void:

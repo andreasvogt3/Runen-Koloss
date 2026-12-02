@@ -166,16 +166,16 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -360.0
+offset_left = -430.0
 offset_top = -54.0
-offset_right = 360.0
+offset_right = 430.0
 offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
 
 [node name="HintLabel" type="Label" parent="RootControl/BottomControlsPanel"]
 layout_mode = 2
-text = "[WASD] Rollen  |  [Rechtsklick] Assimilieren  |  [Leertaste] Schrapnell  |  [ESC] Pause"
+text = "[WASD] Rollen  |  [Rechtsklick] Assimilieren  |  [Leertaste tippen] Salve + Dash  |  [Halten] 360°-Nova  |  [ESC] Pause"
 horizontal_alignment = 1
 
 [node name="UpgradeOverlay" type="ColorRect" parent="RootControl"]

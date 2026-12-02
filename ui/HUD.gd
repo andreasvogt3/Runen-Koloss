@@ -198,11 +198,11 @@ func _on_core_stats_changed(
 	mass_speed_label.text = "Masse: %d kg  |  Tempo: %d%%" % [int(round(total_mass)), int(round(speed_ratio * 100.0))]
 	shrapnel_bar.value = shrapnel_cd_ratio * 100.0
 	if shrapnel_cd_ratio >= 0.99 and attached_count > 0:
-		shrapnel_label.text = "[LEERTASTE] Runen-Ausstoss BEREIT"
+		shrapnel_label.text = "[LEERTASTE] Salve (Tap) / Nova (Halten)"
 	elif attached_count <= 0:
 		shrapnel_label.text = "[LEERTASTE] Keine Teile angedockt"
 	else:
-		shrapnel_label.text = "[LEERTASTE] Laedt..."
+		shrapnel_label.text = "[LEERTASTE] Runen-Salve laedt..."
 
 
 func _on_temp_armor_changed(current_armor: float) -> void:
