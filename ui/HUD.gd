@@ -1,7 +1,9 @@
 class_name HUD
 extends CanvasLayer
 
-## Minimalistisches HUD im Thronefall-Stil inkl. Upgrade-Auswahl und Game-Over-Screen.
+## Kampagnen-HUD mit Boss-Leiste, Synergien, Upgrade-Auswahl, Pause-Menue, Sieg- und Game-Over-Screen.
+
+const MAIN_MENU_PATH: String = "res://ui/MainMenu.tscn"
 
 const UPGRADE_PATHS: Array[String] = [
 	"res://systems/upgrades/upgrade_magnet.tres",
@@ -14,6 +16,7 @@ const UPGRADE_PATHS: Array[String] = [
 
 @onready var stats_panel: PanelContainer = $RootControl/TopLeftPanel
 @onready var wave_panel: PanelContainer = $RootControl/TopCenterPanel
+@onready var boss_panel: PanelContainer = $RootControl/BossPanel
 @onready var synergy_panel: PanelContainer = $RootControl/TopRightPanel
 @onready var controls_panel: PanelContainer = $RootControl/BottomControlsPanel
 
@@ -28,6 +31,10 @@ const UPGRADE_PATHS: Array[String] = [
 @onready var enemies_label: Label = $RootControl/TopCenterPanel/VBox/EnemiesLabel
 @onready var toast_label: Label = $RootControl/SynergyToastLabel
 
+@onready var boss_name_label: Label = $RootControl/BossPanel/VBox/BossNameLabel
+@onready var boss_phase_label: Label = $RootControl/BossPanel/VBox/BossPhaseLabel
+@onready var boss_hp_bar: ProgressBar = $RootControl/BossPanel/VBox/BossHPBar
+
 @onready var shards_label: Label = $RootControl/TopRightPanel/VBox/ShardsLabel
 @onready var synergies_label: Label = $RootControl/TopRightPanel/VBox/SynergiesLabel
 
@@ -35,19 +42,35 @@ const UPGRADE_PATHS: Array[String] = [
 @onready var upgrade_subtitle: Label = $RootControl/UpgradeOverlay/Center/Panel/VBox/SubtitleLabel
 @onready var upgrade_cards_box: HBoxContainer = $RootControl/UpgradeOverlay/Center/Panel/VBox/CardsBox
 
+@onready var pause_overlay: ColorRect = $RootControl/PauseOverlay
+@onready var volume_slider: HSlider = $RootControl/PauseOverlay/Center/Panel/VBox/VolumeSlider
+@onready var resume_button: Button = $RootControl/PauseOverlay/Center/Panel/VBox/ResumeButton
+@onready var pause_restart_button: Button = $RootControl/PauseOverlay/Center/Panel/VBox/RestartButton
+@onready var pause_menu_button: Button = $RootControl/PauseOverlay/Center/Panel/VBox/MenuButton
+
+@onready var victory_overlay: ColorRect = $RootControl/VictoryOverlay
+@onready var victory_stats_label: Label = $RootControl/VictoryOverlay/Center/Panel/VBox/VictoryStatsLabel
+@onready var next_mission_button: Button = $RootControl/VictoryOverlay/Center/Panel/VBox/NextMissionButton
+@onready var victory_menu_button: Button = $RootControl/VictoryOverlay/Center/Panel/VBox/MenuButton
+
 @onready var game_over_overlay: ColorRect = $RootControl/GameOverOverlay
 @onready var game_over_stats_label: Label = $RootControl/GameOverOverlay/Center/Panel/VBox/StatsLabel
 @onready var restart_button: Button = $RootControl/GameOverOverlay/Center/Panel/VBox/RestartButton
+@onready var game_over_menu_button: Button = $RootControl/GameOverOverlay/Center/Panel/VBox/MenuButton
 
 var _upgrade_pool: Array[UpgradeData] = []
 var _toast_tween: Tween = null
 var _temp_armor: float = 0.0
+var _total_shards: int = 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	upgrade_overlay.visible = false
+	pause_overlay.visible = false
+	victory_overlay.visible = false
 	game_over_overlay.visible = false
+	boss_panel.visible = false
 	toast_label.modulate.a = 0.0
 
 	for path: String in UPGRADE_PATHS:
@@ -56,6 +79,7 @@ func _ready() -> void:
 			_upgrade_pool.append(upg)
 
 	_apply_medieval_styles()
+	volume_slider.value = SoundManager.master_volume
 
 	EventBus.core_stats_changed.connect(_on_core_stats_changed)
 	EventBus.temp_armor_changed.connect(_on_temp_armor_changed)
@@ -65,16 +89,53 @@ func _ready() -> void:
 	EventBus.synergies_updated.connect(_on_synergies_updated)
 	EventBus.synergy_activated.connect(_on_synergy_activated)
 	EventBus.wave_completed.connect(_on_wave_completed)
+	EventBus.boss_wave_triggered.connect(_on_boss_wave_triggered)
+	EventBus.boss_spawned.connect(_on_boss_spawned)
+	EventBus.boss_hp_changed.connect(_on_boss_hp_changed)
+	EventBus.boss_defeated.connect(_on_boss_defeated)
+	EventBus.mission_completed.connect(_on_mission_completed)
 	EventBus.game_over.connect(_on_game_over)
+
+	resume_button.pressed.connect(_toggle_pause)
+	volume_slider.value_changed.connect(_on_volume_changed)
+	pause_restart_button.pressed.connect(_on_restart_pressed)
+	pause_menu_button.pressed.connect(_on_return_to_menu_pressed)
+	next_mission_button.pressed.connect(_on_next_mission_pressed)
+	victory_menu_button.pressed.connect(_on_return_to_menu_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
+	game_over_menu_button.pressed.connect(_on_return_to_menu_pressed)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause_menu"):
+		if upgrade_overlay.visible or game_over_overlay.visible or victory_overlay.visible:
+			return
+		_toggle_pause()
+
+
+func _toggle_pause() -> void:
+	var will_pause: bool = not pause_overlay.visible
+	pause_overlay.visible = will_pause
+	get_tree().paused = will_pause
+	SoundManager.set_magnet_hum_active(false)
+
+
+func _on_volume_changed(val: float) -> void:
+	SoundManager.set_master_volume(val)
 
 
 func _apply_medieval_styles() -> void:
-	var panel_style: StyleBoxFlat = _make_panel_style(Color(0.11, 0.125, 0.145, 0.88), Color(0.878, 0.682, 0.235, 0.75))
+	var panel_style: StyleBoxFlat = _make_panel_style(Color(0.11, 0.125, 0.145, 0.88), Color(0.878, 0.682, 0.235, 0.78))
 	stats_panel.add_theme_stylebox_override("panel", panel_style)
 	wave_panel.add_theme_stylebox_override("panel", panel_style)
 	synergy_panel.add_theme_stylebox_override("panel", panel_style)
+	boss_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.16, 0.08, 0.09, 0.92), Color(0.88, 0.28, 0.25, 0.9)))
 	controls_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.1, 0.12, 0.78), Color(0.45, 0.5, 0.55, 0.55)))
+	var modal_style: StyleBoxFlat = _make_panel_style(Color(0.10, 0.115, 0.135, 0.96), Color(0.878, 0.682, 0.235, 0.85))
+	($RootControl/UpgradeOverlay/Center/Panel as PanelContainer).add_theme_stylebox_override("panel", modal_style)
+	($RootControl/PauseOverlay/Center/Panel as PanelContainer).add_theme_stylebox_override("panel", modal_style)
+	($RootControl/VictoryOverlay/Center/Panel as PanelContainer).add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.14, 0.11, 0.96), Color(0.35, 0.88, 0.45, 0.9)))
+	($RootControl/GameOverOverlay/Center/Panel as PanelContainer).add_theme_stylebox_override("panel", _make_panel_style(Color(0.15, 0.08, 0.09, 0.96), Color(0.85, 0.25, 0.25, 0.9)))
 
 	var hp_fill: StyleBoxFlat = StyleBoxFlat.new()
 	hp_fill.bg_color = Color(0.76, 0.24, 0.24, 1.0)
@@ -83,6 +144,14 @@ func _apply_medieval_styles() -> void:
 	hp_fill.corner_radius_bottom_left = 4
 	hp_fill.corner_radius_bottom_right = 4
 	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+
+	var boss_fill: StyleBoxFlat = StyleBoxFlat.new()
+	boss_fill.bg_color = Color(0.88, 0.22, 0.20, 1.0)
+	boss_fill.corner_radius_top_left = 4
+	boss_fill.corner_radius_top_right = 4
+	boss_fill.corner_radius_bottom_left = 4
+	boss_fill.corner_radius_bottom_right = 4
+	boss_hp_bar.add_theme_stylebox_override("fill", boss_fill)
 
 	var shrapnel_fill: StyleBoxFlat = StyleBoxFlat.new()
 	shrapnel_fill.bg_color = Color(0.22, 0.714, 1.0, 1.0)
@@ -150,6 +219,7 @@ func _on_enemy_count_changed(remaining: int) -> void:
 
 
 func _on_xp_gained(_amount: int, total_shards: int) -> void:
+	_total_shards = total_shards
 	shards_label.text = "Runen-Splitter: %d" % total_shards
 
 
@@ -171,7 +241,11 @@ func _on_synergies_updated(
 
 
 func _on_synergy_activated(_synergy_id: String, display_name: String, description: String) -> void:
-	toast_label.text = "SYNERGIE: %s\n%s" % [display_name, description]
+	_show_toast("SYNERGIE: %s\n%s" % [display_name, description])
+
+
+func _show_toast(msg: String) -> void:
+	toast_label.text = msg
 	if _toast_tween != null and _toast_tween.is_running():
 		_toast_tween.kill()
 	toast_label.modulate.a = 1.0
@@ -180,8 +254,45 @@ func _on_synergy_activated(_synergy_id: String, display_name: String, descriptio
 	_toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.7)
 
 
+func _on_boss_wave_triggered(_boss_data_path: String) -> void:
+	wave_label.text = "BOSSKAMPF!"
+	enemies_label.text = "Besiege den Missions-Boss!"
+	_show_toast("ACHTUNG: DER BOSS NAHT!")
+
+
+func _on_boss_spawned(boss_name: String, boss_title: String, max_hp: float, phase_count: int) -> void:
+	boss_panel.visible = true
+	boss_name_label.text = "%s — %s" % [boss_name, boss_title]
+	boss_phase_label.text = "Phase 1 / %d" % phase_count
+	boss_hp_bar.max_value = max_hp
+	boss_hp_bar.value = max_hp
+
+
+func _on_boss_hp_changed(current_hp: float, max_hp: float, phase: int, phase_count: int) -> void:
+	boss_hp_bar.max_value = max_hp
+	boss_hp_bar.value = current_hp
+	boss_phase_label.text = "Phase %d / %d  (%d / %d HP)" % [phase, phase_count, int(ceil(current_hp)), int(max_hp)]
+
+
+func _on_boss_defeated(_boss_name: String) -> void:
+	var remaining: Array[Node] = get_tree().get_nodes_in_group("bosses")
+	if remaining.is_empty():
+		boss_panel.visible = false
+
+
+func _on_mission_completed(mission_id: int, mission_title: String, reward_text: String) -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = true
+	SoundManager.set_magnet_hum_active(false)
+	boss_panel.visible = false
+	victory_stats_label.text = "Mission %d: %s abgeschlossen!\n\nGesammelte Runen-Splitter: %d\nBelohnung: %s" % [mission_id, mission_title, _total_shards, reward_text]
+	next_mission_button.visible = MissionManager.has_next_mission()
+	victory_overlay.visible = true
+
+
 func _on_wave_completed(wave_number: int) -> void:
 	get_tree().paused = true
+	SoundManager.set_magnet_hum_active(false)
 	upgrade_subtitle.text = "Welle %d bezwungen! Waehle ein permanentes Run-Upgrade:" % wave_number
 	_populate_upgrade_cards()
 	upgrade_overlay.visible = true
@@ -230,6 +341,7 @@ func _populate_upgrade_cards() -> void:
 
 
 func _on_upgrade_chosen(upg: UpgradeData) -> void:
+	SoundManager.play_sfx("ui_click", -3.0, false)
 	upgrade_overlay.visible = false
 	get_tree().paused = false
 	EventBus.upgrade_selected.emit(upg)
@@ -238,6 +350,7 @@ func _on_upgrade_chosen(upg: UpgradeData) -> void:
 func _on_game_over(wave_reached: int, enemies_killed: int, total_shards: int) -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = true
+	SoundManager.set_magnet_hum_active(false)
 	game_over_stats_label.text = "Erreichte Welle: %d\nBesiegte Gegner: %d\nGesammelte Runen-Splitter: %d" % [wave_reached, enemies_killed, total_shards]
 	game_over_overlay.visible = true
 
@@ -246,3 +359,16 @@ func _on_restart_pressed() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _on_next_mission_pressed() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	MissionManager.advance_to_next_mission()
+	get_tree().reload_current_scene()
+
+
+func _on_return_to_menu_pressed() -> void:
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MAIN_MENU_PATH)

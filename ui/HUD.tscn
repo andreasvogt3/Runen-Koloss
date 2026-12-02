@@ -19,7 +19,7 @@ mouse_filter = 2
 layout_mode = 1
 offset_left = 18.0
 offset_top = 18.0
-offset_right = 330.0
+offset_right = 335.0
 offset_bottom = 180.0
 
 [node name="VBox" type="VBoxContainer" parent="RootControl/TopLeftPanel"]
@@ -60,9 +60,9 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -210.0
+offset_left = -220.0
 offset_top = 18.0
-offset_right = 210.0
+offset_right = 220.0
 offset_bottom = 86.0
 grow_horizontal = 2
 
@@ -73,7 +73,7 @@ theme_override_constants/separation = 4
 [node name="WaveLabel" type="Label" parent="RootControl/TopCenterPanel/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "WELLE 1  —  Vorhut der Ebene"
+text = "WELLE 1  —  Vorhut"
 horizontal_alignment = 1
 
 [node name="EnemiesLabel" type="Label" parent="RootControl/TopCenterPanel/VBox"]
@@ -81,15 +81,51 @@ layout_mode = 2
 text = "Gegner verbleibend: 0"
 horizontal_alignment = 1
 
+[node name="BossPanel" type="PanelContainer" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -250.0
+offset_top = 96.0
+offset_right = 250.0
+offset_bottom = 176.0
+grow_horizontal = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BossPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BossNameLabel" type="Label" parent="RootControl/BossPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.35, 1)
+theme_override_font_sizes/font_size = 16
+text = "BOSS"
+horizontal_alignment = 1
+
+[node name="BossHPBar" type="ProgressBar" parent="RootControl/BossPanel/VBox"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+max_value = 1000.0
+value = 1000.0
+show_percentage = false
+
+[node name="BossPhaseLabel" type="Label" parent="RootControl/BossPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Phase 1 / 2"
+horizontal_alignment = 1
+
 [node name="SynergyToastLabel" type="Label" parent="RootControl"]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -260.0
-offset_top = 104.0
-offset_right = 260.0
-offset_bottom = 166.0
+offset_left = -270.0
+offset_top = 184.0
+offset_right = 270.0
+offset_bottom = 248.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.878, 0.682, 0.235, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
@@ -103,10 +139,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -350.0
+offset_left = -380.0
 offset_top = 18.0
 offset_right = -18.0
-offset_bottom = 138.0
+offset_bottom = 148.0
 grow_horizontal = 0
 
 [node name="VBox" type="VBoxContainer" parent="RootControl/TopRightPanel"]
@@ -121,7 +157,7 @@ text = "Runen-Splitter: 0"
 
 [node name="SynergiesLabel" type="Label" parent="RootControl/TopRightPanel/VBox"]
 layout_mode = 2
-text = "Steine: 0 / 10  |  Brandholz: 0  |  Triboke: 0"
+text = "Steine: 0/10 | Speere: 0/2 | Brand: 0 | Tribok: 0"
 
 [node name="BottomControlsPanel" type="PanelContainer" parent="RootControl"]
 layout_mode = 1
@@ -130,16 +166,16 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -330.0
+offset_left = -360.0
 offset_top = -54.0
-offset_right = 330.0
+offset_right = 360.0
 offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
 
 [node name="HintLabel" type="Label" parent="RootControl/BottomControlsPanel"]
 layout_mode = 2
-text = "[WASD] Rollen   |   [Rechtsklick halten] Assimilieren   |   [Leertaste] Runen-Ausstoss"
+text = "[WASD] Rollen  |  [Rechtsklick] Assimilieren  |  [Leertaste] Schrapnell  |  [ESC] Pause"
 horizontal_alignment = 1
 
 [node name="UpgradeOverlay" type="ColorRect" parent="RootControl"]
@@ -150,7 +186,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.05, 0.07, 0.72)
+color = Color(0.04, 0.05, 0.07, 0.74)
 
 [node name="Center" type="CenterContainer" parent="RootControl/UpgradeOverlay"]
 layout_mode = 1
@@ -183,6 +219,115 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_constants/separation = 16
 
+[node name="PauseOverlay" type="ColorRect" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.06, 0.78)
+
+[node name="Center" type="CenterContainer" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="RootControl/PauseOverlay/Center"]
+custom_minimum_size = Vector2(360, 290)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/PauseOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="PauseTitle" type="Label" parent="RootControl/PauseOverlay/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.878, 0.682, 0.235, 1)
+theme_override_font_sizes/font_size = 26
+text = "PAUSE"
+horizontal_alignment = 1
+
+[node name="VolLabel" type="Label" parent="RootControl/PauseOverlay/Center/Panel/VBox"]
+layout_mode = 2
+text = "Gesamtlautstaerke:"
+
+[node name="VolumeSlider" type="HSlider" parent="RootControl/PauseOverlay/Center/Panel/VBox"]
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+value = 0.85
+
+[node name="ResumeButton" type="Button" parent="RootControl/PauseOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Fortsetzen"
+
+[node name="RestartButton" type="Button" parent="RootControl/PauseOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Mission neu starten"
+
+[node name="MenuButton" type="Button" parent="RootControl/PauseOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Zur Missionsauswahl"
+
+[node name="VictoryOverlay" type="ColorRect" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.08, 0.06, 0.82)
+
+[node name="Center" type="CenterContainer" parent="RootControl/VictoryOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="RootControl/VictoryOverlay/Center"]
+custom_minimum_size = Vector2(440, 290)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/VictoryOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="VictoryTitle" type="Label" parent="RootControl/VictoryOverlay/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.35, 0.88, 0.45, 1)
+theme_override_font_sizes/font_size = 30
+text = "MISSION SIEGREICH!"
+horizontal_alignment = 1
+
+[node name="VictoryStatsLabel" type="Label" parent="RootControl/VictoryOverlay/Center/Panel/VBox"]
+layout_mode = 2
+text = "Belohnung freigeschaltet!"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="NextMissionButton" type="Button" parent="RootControl/VictoryOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Naechste Mission"
+
+[node name="MenuButton" type="Button" parent="RootControl/VictoryOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Zur Missionsauswahl"
+
 [node name="GameOverOverlay" type="ColorRect" parent="RootControl"]
 visible = false
 layout_mode = 1
@@ -202,12 +347,12 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="RootControl/GameOverOverlay/Center"]
-custom_minimum_size = Vector2(380, 240)
+custom_minimum_size = Vector2(380, 270)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="RootControl/GameOverOverlay/Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="GameOverTitle" type="Label" parent="RootControl/GameOverOverlay/Center/Panel/VBox"]
@@ -223,6 +368,11 @@ text = "Erreichte Welle: 1"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="RootControl/GameOverOverlay/Center/Panel/VBox"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "Erneut versuchen"
+
+[node name="MenuButton" type="Button" parent="RootControl/GameOverOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Zur Missionsauswahl"
