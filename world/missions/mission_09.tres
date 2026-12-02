@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 9
+title = "Die Vorburg von Drachenfels"
+subtitle = "Massive Kopfsteinpflaster-Bastion mit doppelten Mauerringen"
+biome_type = 8
+lighting_preset = 3
+village_density = 1.2
+wave_count = 5
+base_enemy_count = 17
+hp_multiplier = 1.82
+damage_multiplier = 1.44
+archer_weight = 0.3
+lancer_weight = 0.25
+catapult_weight = 0.18
+boss_data_path = "res://enemies/bosses/boss_09.tres"
+boss_display_name = "Der Doppel-Belagerungsturm"
+reward_description = "Mission 10 freigeschaltet: Thronhof des Belagerungskoenigs"

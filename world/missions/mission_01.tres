@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 1
+title = "Brennendes Muehlendorf"
+subtitle = "Sonniges Bauerndorf mit Windmuehlen & Zaeunen"
+biome_type = 0
+lighting_preset = 1
+village_density = 1.0
+wave_count = 3
+base_enemy_count = 7
+hp_multiplier = 0.95
+damage_multiplier = 0.9
+archer_weight = 0.2
+lancer_weight = 0.0
+catapult_weight = 0.0
+boss_data_path = "res://enemies/bosses/boss_01.tres"
+boss_display_name = "Der Dorfvogt (Erntewagen)"
+reward_description = "Mission 2 freigeschaltet: Marktplatz von Greifenfurt"

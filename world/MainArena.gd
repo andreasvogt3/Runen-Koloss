@@ -45,19 +45,22 @@ const MAX_ACTIVE_CAMPS: int = 6
 
 var _base_part_scene: PackedScene = null
 var _camp_scene: PackedScene = null
+var _current_mission: MissionData = null
 
 
 func _ready() -> void:
 	_base_part_scene = load(BASE_PART_SCENE_PATH) as PackedScene
 	_camp_scene = load(CAMP_SCENE_PATH) as PackedScene
+	_current_mission = MissionManager.get_current_mission()
 
-	VisualBuilder.apply_lighting_preset(world_env, sun_light, VisualBuilder.LightingPreset.GOLDEN_HOUR)
-	level_builder.build_level(MedievalLevelBuilder.BiomeId.MILL_VILLAGE, 1.0, camps_container)
+	VisualBuilder.apply_lighting_preset(world_env, sun_light, _current_mission.lighting_preset)
+	level_builder.build_level(_current_mission.biome_type as int, _current_mission.village_density, camps_container)
 
 	core.set_world_references(parts_container, synergy_manager)
 	synergy_manager.set_socket_manager(core.socket_manager)
 	juice_manager.register_camera(main_camera)
 	wave_spawner.setup_references(enemies_container, spawn_points)
+	wave_spawner.configure_for_mission(_current_mission)
 
 	EventBus.spawn_projectile.connect(_on_spawn_projectile)
 	EventBus.spawn_fire_zone.connect(_on_spawn_fire_zone)
@@ -96,8 +99,9 @@ func _spawn_starter_debris() -> void:
 		_on_spawn_loose_part(part_res, pos, Vector3.ZERO)
 
 
-func _on_wave_started(_wave_number: int, _title: String, _total_enemies: int) -> void:
-	_spawn_wave_camps(wave_spawner.get_camp_count_for_wave())
+func _on_wave_started(wave_number: int, _title: String, _total_enemies: int) -> void:
+	if wave_number >= 2:
+		_spawn_wave_camps(wave_spawner.get_camp_count_for_wave())
 
 
 func _spawn_wave_camps(target_count: int) -> void:

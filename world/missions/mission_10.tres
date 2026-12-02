@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 10
+title = "Thronhof des Belagerungskoenigs"
+subtitle = "Epische Nacht-Festung im Fackelschein als grosses Finale"
+biome_type = 9
+lighting_preset = 5
+village_density = 1.25
+wave_count = 5
+base_enemy_count = 20
+hp_multiplier = 2.0
+damage_multiplier = 1.55
+archer_weight = 0.32
+lancer_weight = 0.26
+catapult_weight = 0.2
+boss_data_path = "res://enemies/bosses/boss_10.tres"
+boss_display_name = "Der Koenigliche Runen-Titan"
+reward_description = "Kampagne gemeistert — Ehrentitel: Runen-Ueberwinder!"

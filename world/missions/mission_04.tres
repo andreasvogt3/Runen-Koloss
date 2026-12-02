@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 4
+title = "Koehlerwald im Nebel"
+subtitle = "Duesterer Wald mit Holzfaellerlagern und dichtem Nebel"
+biome_type = 3
+lighting_preset = 2
+village_density = 1.0
+wave_count = 4
+base_enemy_count = 11
+hp_multiplier = 1.25
+damage_multiplier = 1.12
+archer_weight = 0.3
+lancer_weight = 0.18
+catapult_weight = 0.05
+boss_data_path = "res://enemies/bosses/boss_04.tres"
+boss_display_name = "Die Waldsaege (Kriegsmaschine)"
+reward_description = "Mission 5 freigeschaltet: Der Alte Steinbruch"

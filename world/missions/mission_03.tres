@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 3
+title = "Die Zollbruecke am Graubach"
+subtitle = "Fluss-Karte mit breiten Steinbruecken und Brueckenkoepfen"
+biome_type = 2
+lighting_preset = 0
+village_density = 1.0
+wave_count = 3
+base_enemy_count = 10
+hp_multiplier = 1.15
+damage_multiplier = 1.05
+archer_weight = 0.28
+lancer_weight = 0.16
+catapult_weight = 0.0
+boss_data_path = "res://enemies/bosses/boss_03.tres"
+boss_display_name = "Der Brueckenwaechter (Schildwall-Koloss)"
+reward_description = "Mission 4 freigeschaltet: Koehlerwald im Nebel"

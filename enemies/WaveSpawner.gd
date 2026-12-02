@@ -1,7 +1,7 @@
 class_name WaveSpawner
 extends Node
 
-## Datengetriebener Wellen-Spawner fuer die mittelalterlichen Gegnerwellen.
+## Datengetriebener Wellen-Spawner fuer Kampagnen-Missionen und Boss-Ausloesung.
 
 const WAVE_PATHS: Array[String] = [
 	"res://enemies/waves/wave_01.tres",
@@ -19,7 +19,9 @@ const CATAPULT_DATA_PATH: String = "res://enemies/data/siege_catapult.tres"
 
 var current_wave_number: int = 0
 var total_kills: int = 0
+var total_mission_waves: int = 5
 
+var _mission: MissionData = null
 var _enemy_scene: PackedScene = null
 var _waves: Array[WaveData] = []
 var _footman_data: EnemyData = null
@@ -34,6 +36,7 @@ var _active_wave: WaveData = null
 var _spawn_timer: float = 0.0
 var _alive_count: int = 0
 var _wave_running: bool = false
+var _boss_triggered: bool = false
 
 
 func _ready() -> void:
@@ -62,7 +65,17 @@ func setup_references(enemies_container: Node3D, spawn_points_parent: Node3D) ->
 				_spawn_points.append(marker)
 
 
+func configure_for_mission(mission: MissionData) -> void:
+	_mission = mission
+	current_wave_number = 0
+	_boss_triggered = false
+	if _mission != null:
+		total_mission_waves = maxi(_mission.wave_count, 1)
+
+
 func start_next_wave() -> void:
+	if _boss_triggered:
+		return
 	current_wave_number += 1
 	_active_wave = _get_wave_config(current_wave_number)
 	_spawn_queue.clear()
@@ -92,6 +105,26 @@ func get_camp_count_for_wave() -> int:
 
 
 func _get_wave_config(wave_num: int) -> WaveData:
+	if _mission != null:
+		var total: int = _mission.base_enemy_count + (wave_num - 1) * 3
+		var cat_cnt: int = int(round(float(total) * _mission.catapult_weight)) if wave_num >= 2 else 0
+		var lan_cnt: int = int(round(float(total) * _mission.lancer_weight))
+		var arc_cnt: int = int(round(float(total) * _mission.archer_weight))
+		var foot_cnt: int = maxi(total - cat_cnt - lan_cnt - arc_cnt, 3)
+
+		var wd: WaveData = WaveData.new()
+		wd.wave_number = wave_num
+		wd.wave_title = "%s (%d/%d)" % [_mission.title, wave_num, total_mission_waves]
+		wd.footman_count = foot_cnt
+		wd.archer_count = arc_cnt
+		wd.lancer_count = lan_cnt
+		wd.catapult_count = cat_cnt
+		wd.spawn_interval = clampf(0.85 - float(wave_num - 1) * 0.08 - float(_mission.mission_id - 1) * 0.03, 0.30, 0.90)
+		wd.hp_multiplier = _mission.hp_multiplier * (1.0 + float(wave_num - 1) * 0.12)
+		wd.damage_multiplier = _mission.damage_multiplier * (1.0 + float(wave_num - 1) * 0.08)
+		wd.camp_count = 3
+		return wd
+
 	if wave_num <= _waves.size() and wave_num >= 1:
 		return _waves[wave_num - 1]
 	var base: WaveData = _waves[_waves.size() - 1] if not _waves.is_empty() else WaveData.new()
@@ -156,4 +189,8 @@ func _on_enemy_killed(_enemy: Node3D, _data: Resource, _pos: Vector3) -> void:
 
 	if _alive_count <= 0 and _spawn_queue.is_empty():
 		_wave_running = false
-		EventBus.wave_completed.emit(current_wave_number)
+		if _mission != null and current_wave_number >= _mission.wave_count and not _boss_triggered:
+			_boss_triggered = true
+			EventBus.boss_wave_triggered.emit(_mission.boss_data_path)
+		else:
+			EventBus.wave_completed.emit(current_wave_number)

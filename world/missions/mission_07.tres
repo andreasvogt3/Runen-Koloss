@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 7
+title = "Heerlager der Eisernen Garde"
+subtitle = "Stark befestigtes Militaerlager mit Palisaden und Wachtuermen"
+biome_type = 6
+lighting_preset = 0
+village_density = 1.2
+wave_count = 4
+base_enemy_count = 15
+hp_multiplier = 1.55
+damage_multiplier = 1.3
+archer_weight = 0.28
+lancer_weight = 0.24
+catapult_weight = 0.14
+boss_data_path = "res://enemies/bosses/boss_07.tres"
+boss_display_name = "Der Eiserne Rammbock-Zug"
+reward_description = "Mission 8 freigeschaltet: Die brennenden Kornfelder"

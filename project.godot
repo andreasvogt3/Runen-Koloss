@@ -22,6 +22,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 EventBus="*res://autoload/EventBus.gd"
 SoundManager="*res://autoload/SoundManager.gd"
+MissionManager="*res://autoload/MissionManager.gd"
 
 [display]
 

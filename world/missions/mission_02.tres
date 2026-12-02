@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 2
+title = "Der Marktplatz von Greifenfurt"
+subtitle = "Enges Fachwerk-Staedchen mit Marktstaenden & Steinbrunnen"
+biome_type = 1
+lighting_preset = 0
+village_density = 1.15
+wave_count = 3
+base_enemy_count = 9
+hp_multiplier = 1.05
+damage_multiplier = 1.0
+archer_weight = 0.3
+lancer_weight = 0.08
+catapult_weight = 0.0
+boss_data_path = "res://enemies/bosses/boss_02.tres"
+boss_display_name = "Meister-Pyromane (Pechwagen)"
+reward_description = "Mission 3 freigeschaltet: Zollbruecke am Graubach"

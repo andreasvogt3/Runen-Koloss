@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/MissionData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mission_id = 8
+title = "Die brennenden Kornfelder"
+subtitle = "Goldene Felder im Sonnenuntergang voller Feuer-Bogenschuetzen"
+biome_type = 7
+lighting_preset = 4
+village_density = 1.0
+wave_count = 4
+base_enemy_count = 16
+hp_multiplier = 1.68
+damage_multiplier = 1.36
+archer_weight = 0.42
+lancer_weight = 0.18
+catapult_weight = 0.15
+boss_data_path = "res://enemies/bosses/boss_08.tres"
+boss_display_name = "Die Feuer-Tribok-Batterie"
+reward_description = "Mission 9 freigeschaltet: Vorburg von Drachenfels"
