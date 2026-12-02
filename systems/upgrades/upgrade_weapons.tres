@@ -6,7 +6,7 @@
 script = ExtResource("1")
 upgrade_id = "weapons"
 title = "Meister-Belagerer"
-description = "+25% Geschuetz-Schaden und +20% Feuerrate fuer Ballisten, Katapulte & Triboke."
+description = "+20% Geschuetz-Schaden und +20% Feuerrate fuer Ballisten, Katapulte & Triboke."
 accent_color = Color(0.878, 0.682, 0.235, 1)
 stat_type = 5
-value = 0.25
+value = 0.2

@@ -22,3 +22,8 @@
 | 18/50 | Schaefere Silhouetten fuer 13 Bauteile | `VisualBuilder.gd`: Klares Top-Down-Profil fuer Windmuehle, Rammbock, Runen-Kristall, Fass & Tribok | `parts=7`, `log_err=0` | PASS |
 | 19/50 | 6 Licht-, Nebel- & Himmels-Presets | `VisualBuilder.gd`: ACES-Tonemapping, HDR-Bloom & Tiefennebel (`fog_depth_begin` 32-44m) je Biom | `log_err=0`, `log_warn=0` | PASS |
 | 20/50 | Vordergrund-Kontrast & Kern-Lesbarkeit | `VisualBuilder.gd`: Leuchtende Runen-Inlays, CoreEye-Krone, CoreFootBeacon & Partikel-Tumble | `bosses=10`, `synergies=3`, `log_err=0` | PASS |
+| 21/50 | Bauteil-Balancing (alle 13 `.tres`-Teile) | `parts/resources/*.tres`: Klare Rollen fuer Leichtholz, Schwerstein, Belagerungswaffen & Spezialteile ohne Geschwindigkeits-Bruch | `parts=7`, `synergies=3`, `log_err=0` | PASS |
+| 22/50 | Geschuetz-Zielprioritaet & Vorhalte-Zielen | `PartWeapon.gd`: Gewichtete Prioritaet (Boss > Katapult > Fernkaempfer > Kernnaehe), Velocity-Vorhalte & Kristall-Buff-Ring | `bosses=10`, `step_ms=0.082`, `log_err=0` | PASS |
+| 23/50 | Synergie-Feinschliff (Brennender Rammbock & Lawinen-Masse) | `SynergyManager.gd`: Ring-gewichtete Skalierung, Flammenspur/Aura & Nachbeben-Steinpuffer | `synergies=3`, `log_err=0` | PASS |
+| 24/50 | Synergie-Feinschliff (Belagerungs-Krone & Eiserne Jungfrau) | `SynergyManager.gd`: Kronen-Kadenzeffekt + Fokus-Artillerie & Stachel-Vergeltungsschockwelle mit Anti-Spam-Guards | `synergies=3`, `log_err=0` | PASS |
+| 25/50 | Upgrade-Balancing (alle 6 `.tres`-Upgrades) | `systems/upgrades/*.tres`: Ausgeglichene Werte & praezise Beschreibungen gegen Autopick-Verzerrung | `missions=10`, `savegame=true`, `log_err=0` | PASS |

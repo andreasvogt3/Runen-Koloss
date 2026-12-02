@@ -6,7 +6,7 @@
 script = ExtResource("1")
 upgrade_id = "magnet_power"
 title = "Runen-Sog"
-description = "+30% Magnet-Radius und schnelleres Heranziehen von Truemmern."
+description = "+45% Magnet-Radius fuer weites Heranziehen loser Truemmer."
 accent_color = Color(0.22, 0.714, 1, 1)
 stat_type = 0
-value = 0.3
+value = 0.45

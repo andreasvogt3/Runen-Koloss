@@ -6,7 +6,7 @@
 script = ExtResource("1")
 upgrade_id = "part_armor"
 title = "Eisenband-Verstaerkung"
-description = "+25% Haltbarkeit fuer alle angedockten Bauteile & Reparatur."
+description = "+30% Haltbarkeit fuer alle Bauteile und 50% Sofort-Reparatur."
 accent_color = Color(0.482, 0.506, 0.533, 1)
 stat_type = 4
-value = 0.25
+value = 0.3

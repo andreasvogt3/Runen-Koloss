@@ -6,7 +6,7 @@
 script = ExtResource("1")
 upgrade_id = "agility"
 title = "Leichtfuss-Runen"
-description = "+15% Grundtempo und -20% Masse-Verlangsamung durch Bauteile."
+description = "+15% Grundtempo und -25% Masse-Verlangsamung durch Bauteile."
 accent_color = Color(0.424, 0.831, 1, 1)
 stat_type = 2
-value = 0.2
+value = 0.25

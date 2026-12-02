@@ -6,7 +6,7 @@
 script = ExtResource("1")
 upgrade_id = "core_hp"
 title = "Runen-Herz"
-description = "+35 Max-HP fuer den Kern und volle Heilung von 40% HP."
+description = "+45 Max-HP fuer den Kern und sofortige Heilung um 40% Max-HP."
 accent_color = Color(0.329, 0.75, 0.41, 1)
 stat_type = 1
-value = 35.0
+value = 45.0

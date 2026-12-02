@@ -6,7 +6,7 @@
 script = ExtResource("1")
 upgrade_id = "shrapnel"
 title = "Splitter-Sturm"
-description = "+35% Schrapnell-Schaden und -20% Abklingzeit beim Ausstoss."
+description = "+40% Schrapnell-Schaden und -20% Abklingzeit beim Ausstoss."
 accent_color = Color(1, 0.42, 0.169, 1)
 stat_type = 3
-value = 0.35
+value = 0.4
