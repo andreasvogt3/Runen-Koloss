@@ -3,7 +3,7 @@ extends Resource
 
 ## Datengetriebene Definition eines mittelalterlichen Runen-Koloss-Bauteils.
 
-enum PartCategory { WOOD, STONE, RANGED, MELEE }
+enum PartCategory { WOOD, STONE, RANGED, MELEE, UTILITY }
 
 enum MeshType {
 	PALISADE,
@@ -14,7 +14,11 @@ enum MeshType {
 	CATAPULT,
 	SPEAR_BARRICADE,
 	PITCH_CAULDRON,
-	TREBUCHET
+	TREBUCHET,
+	WINDMILL_BLADE,
+	IRON_RAM,
+	RUNE_CRYSTAL,
+	POWDER_BARREL
 }
 
 @export var part_name: String = "Palisade"
@@ -36,3 +40,10 @@ enum MeshType {
 @export var aoe_radius: float = 0.0
 @export var causes_burn: bool = false
 @export var is_merged_upgrade: bool = false
+@export var speed_bonus: float = 0.0
+@export var structure_boss_damage_mult: float = 1.0
+@export var magnet_radius_bonus: float = 0.0
+@export var adjacent_fire_rate_bonus: float = 0.0
+@export var explodes_on_destroy: bool = false
+@export var explosion_radius: float = 0.0
+@export var explosion_damage: float = 0.0

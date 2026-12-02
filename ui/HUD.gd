@@ -41,6 +41,7 @@ const UPGRADE_PATHS: Array[String] = [
 
 var _upgrade_pool: Array[UpgradeData] = []
 var _toast_tween: Tween = null
+var _temp_armor: float = 0.0
 
 
 func _ready() -> void:
@@ -57,6 +58,7 @@ func _ready() -> void:
 	_apply_medieval_styles()
 
 	EventBus.core_stats_changed.connect(_on_core_stats_changed)
+	EventBus.temp_armor_changed.connect(_on_temp_armor_changed)
 	EventBus.wave_started.connect(_on_wave_started)
 	EventBus.enemy_count_changed.connect(_on_enemy_count_changed)
 	EventBus.xp_gained.connect(_on_xp_gained)
@@ -121,7 +123,8 @@ func _on_core_stats_changed(
 ) -> void:
 	hp_bar.max_value = max_hp
 	hp_bar.value = current_hp
-	hp_label.text = "Kern-HP: %d / %d" % [int(ceil(current_hp)), int(max_hp)]
+	var armor_txt: String = "  (+%d Schild)" % int(ceil(_temp_armor)) if _temp_armor > 0.5 else ""
+	hp_label.text = "Kern-HP: %d / %d%s" % [int(ceil(current_hp)), int(max_hp), armor_txt]
 	parts_label.text = "Bauteile: %d / %d" % [attached_count, max_sockets]
 	mass_speed_label.text = "Masse: %d kg  |  Tempo: %d%%" % [int(round(total_mass)), int(round(speed_ratio * 100.0))]
 	shrapnel_bar.value = shrapnel_cd_ratio * 100.0
@@ -131,6 +134,10 @@ func _on_core_stats_changed(
 		shrapnel_label.text = "[LEERTASTE] Keine Teile angedockt"
 	else:
 		shrapnel_label.text = "[LEERTASTE] Laedt..."
+
+
+func _on_temp_armor_changed(current_armor: float) -> void:
+	_temp_armor = current_armor
 
 
 func _on_wave_started(wave_number: int, wave_title: String, total_enemies: int) -> void:
@@ -150,10 +157,11 @@ func _on_synergies_updated(
 	active_synergies: Array[Dictionary],
 	stone_count: int,
 	burning_wood_count: int,
-	trebuchet_count: int
+	trebuchet_count: int,
+	spear_count: int
 ) -> void:
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("Steine: %d / 10  |  Brandholz: %d  |  Triboke: %d" % [stone_count, burning_wood_count, trebuchet_count])
+	lines.append("Steine: %d/10 | Speere: %d/2 | Brand: %d | Tribok: %d" % [stone_count, spear_count, burning_wood_count, trebuchet_count])
 	if active_synergies.is_empty():
 		lines.append("Keine aktive Synergie")
 	else:

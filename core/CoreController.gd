@@ -34,6 +34,7 @@ const AVALANCHE_KNOCKBACK: float = 19.0
 @onready var ram_area: Area3D = $RamArea
 
 var current_hp: float = 120.0
+var temp_armor: float = 0.0
 var total_shards: int = 0
 var speed_upgrade_mult: float = 1.0
 var mass_penalty_reduction: float = 1.0
@@ -41,6 +42,8 @@ var shrapnel_damage_mult: float = 1.0
 var part_hp_mult: float = 1.0
 var weapon_damage_mult: float = 1.0
 var weapon_fire_rate_mult: float = 1.0
+
+var _temp_armor_timer: float = 0.0
 
 var _aura_mesh: MeshInstance3D = null
 var _shrapnel_cd: float = 0.0
@@ -96,6 +99,16 @@ func get_speed_ratio() -> float:
 	return clampf(ratio, MIN_SPEED_RATIO, 1.0)
 
 
+func get_effective_magnet_radius() -> float:
+	return magnet_radius + socket_manager.get_total_magnet_bonus()
+
+
+func add_temp_armor(amount: float, duration: float = 6.0) -> void:
+	temp_armor = minf(temp_armor + amount, 60.0)
+	_temp_armor_timer = maxf(_temp_armor_timer, duration)
+	EventBus.temp_armor_changed.emit(temp_armor)
+
+
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
@@ -103,12 +116,17 @@ func _physics_process(delta: float) -> void:
 	_shrapnel_cd = maxf(_shrapnel_cd - delta, 0.0)
 	_invuln_timer = maxf(_invuln_timer - delta, 0.0)
 	_avalanche_cd = maxf(_avalanche_cd - delta, 0.0)
+	if temp_armor > 0.0:
+		_temp_armor_timer -= delta
+		if _temp_armor_timer <= 0.0:
+			temp_armor = 0.0
+			EventBus.temp_armor_changed.emit(0.0)
 	_tick_ram_cooldowns(delta)
 
 	var input_vec: Vector2 = _read_movement_input()
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
 	var speed_ratio: float = get_speed_ratio()
-	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * speed_upgrade_mult
+	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus())
 
 	if move_dir.length_squared() > 0.01:
 		var accel: float = BASE_ACCEL * (0.45 + 0.55 * speed_ratio)
@@ -201,15 +219,16 @@ func _process_magnet_pull(_delta: float) -> void:
 	magnet_aura_root.visible = pulling
 	SoundManager.set_magnet_hum_active(pulling)
 	if pulling and _aura_mesh != null:
+		var eff_radius: float = get_effective_magnet_radius()
 		var pulse: float = 1.0 + sin(Time.get_ticks_msec() * 0.01) * 0.06
-		_aura_mesh.scale = Vector3(magnet_radius * pulse, 1.0, magnet_radius * pulse)
-		_attract_nearby_loose_parts()
+		_aura_mesh.scale = Vector3(eff_radius * pulse, 1.0, eff_radius * pulse)
+		_attract_nearby_loose_parts(eff_radius)
 	elif Input.is_action_just_released("magnet_pull"):
 		socket_manager.cancel_all_pulling_reservations()
 
 
-func _attract_nearby_loose_parts() -> void:
-	var radius_sq: float = magnet_radius * magnet_radius
+func _attract_nearby_loose_parts(eff_radius: float) -> void:
+	var radius_sq: float = eff_radius * eff_radius
 	for node: Node in get_tree().get_nodes_in_group("loose_parts"):
 		if not is_instance_valid(node):
 			continue
@@ -299,7 +318,13 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 	if _is_dead or _invuln_timer > 0.0:
 		return
 	_invuln_timer = INVULN_DURATION
-	current_hp = maxf(current_hp - amount, 0.0)
+	var remaining_dmg: float = amount
+	if temp_armor > 0.0:
+		var absorbed: float = minf(temp_armor, remaining_dmg)
+		temp_armor -= absorbed
+		remaining_dmg -= absorbed
+		EventBus.temp_armor_changed.emit(temp_armor)
+	current_hp = maxf(current_hp - remaining_dmg, 0.0)
 	velocity += Vector3(knockback.x, 0.0, knockback.z) * 0.45
 
 	VisualBuilder.flash_node_meshes(visual_pivot, 0.09)

@@ -344,6 +344,43 @@ static func build_part_visual(parent: Node3D, data: PartData) -> Node3D:
 			_add_mesh(pivot_treb, _sphere(0.25, 10, 8), fire_mat, Vector3(0.0, 0.94, -0.48))
 			return pivot_treb
 
+		PartData.MeshType.WINDMILL_BLADE:
+			_add_mesh(parent, _cyl(0.26, 0.34, 0.42, 8), dark_wood, Vector3(0.0, -0.15, -0.10))
+			var spin_hub: Node3D = Node3D.new()
+			spin_hub.name = "TurretPivot"
+			spin_hub.position = Vector3(0.0, 0.15, 0.16)
+			parent.add_child(spin_hub)
+			_add_mesh(spin_hub, _cyl(0.14, 0.14, 0.28, 8), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+			for rot_z: float in [0.0, 90.0, 180.0, 270.0]:
+				var blade_arm: Node3D = Node3D.new()
+				blade_arm.rotation_degrees = Vector3(0.0, 0.0, rot_z)
+				spin_hub.add_child(blade_arm)
+				_add_mesh(blade_arm, _box(Vector3(0.09, 0.72, 0.07)), dark_wood, Vector3(0.0, 0.38, 0.0))
+				_add_mesh(blade_arm, _box(Vector3(0.24, 0.52, 0.04)), cloth_mat, Vector3(0.14, 0.42, 0.02))
+			return spin_hub
+
+		PartData.MeshType.IRON_RAM:
+			_add_mesh(parent, _box(Vector3(0.76, 0.58, 0.82)), dark_wood, Vector3(0.0, -0.05, -0.12))
+			_add_mesh(parent, _box(Vector3(0.84, 0.64, 0.58)), iron_mat, Vector3(0.0, 0.0, 0.18))
+			_add_mesh(parent, _prism(Vector3(0.82, 0.72, 0.58)), iron_mat, Vector3(0.0, 0.0, 0.64), Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.90, 0.14, 0.44)), gold_mat, Vector3(0.0, 0.18, 0.22))
+			return parent
+
+		PartData.MeshType.RUNE_CRYSTAL:
+			_add_mesh(parent, _cyl(0.44, 0.52, 0.24, 8), stone_mat, Vector3(0.0, -0.32, 0.0))
+			_add_mesh(parent, _cyl(0.48, 0.48, 0.08, 8), gold_mat, Vector3(0.0, -0.18, 0.0))
+			_add_mesh(parent, _box(Vector3(0.42, 0.68, 0.42)), rune_mat, Vector3(0.0, 0.25, 0.0), Vector3(18.0, 45.0, 12.0))
+			_add_mesh(parent, _box(Vector3(0.56, 0.10, 0.56)), gold_mat, Vector3(0.0, 0.12, 0.0))
+			return parent
+
+		PartData.MeshType.POWDER_BARREL:
+			_add_mesh(parent, _cyl(0.38, 0.36, 0.86, 10), oak_mat, Vector3(0.0, 0.0, 0.0))
+			_add_mesh(parent, _cyl(0.41, 0.41, 0.10, 10), iron_mat, Vector3(0.0, 0.28, 0.0))
+			_add_mesh(parent, _cyl(0.41, 0.41, 0.10, 10), iron_mat, Vector3(0.0, -0.28, 0.0))
+			_add_mesh(parent, _box(Vector3(0.48, 0.22, 0.48)), MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH), Vector3(0.0, 0.0, 0.0))
+			_add_mesh(parent, _sphere(0.11, 6, 4), fire_mat, Vector3(0.0, 0.50, 0.0))
+			return parent
+
 	return parent
 
 

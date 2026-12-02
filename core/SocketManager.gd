@@ -225,3 +225,30 @@ func apply_hp_upgrade(new_mult: float, heal_fraction: float) -> void:
 	_part_hp_mult = new_mult
 	for part: BasePart in get_attached_parts():
 		part.apply_hp_bonus(new_mult, heal_fraction)
+
+
+func get_total_speed_bonus() -> float:
+	var bonus: float = 0.0
+	for part: BasePart in get_attached_parts():
+		if part.part_data != null:
+			bonus += part.part_data.speed_bonus
+	return minf(bonus, 0.85)
+
+
+func get_total_magnet_bonus() -> float:
+	var bonus: float = 0.0
+	for part: BasePart in get_attached_parts():
+		if part.part_data != null:
+			bonus += part.part_data.magnet_radius_bonus
+	return minf(bonus, 12.0)
+
+
+func get_adjacent_fire_rate_bonus(world_pos: Vector3, radius: float = 3.2) -> float:
+	var bonus: float = 0.0
+	var r_sq: float = radius * radius
+	for part: BasePart in get_attached_parts():
+		if part.part_data == null or part.part_data.adjacent_fire_rate_bonus <= 0.0:
+			continue
+		if part.global_position.distance_squared_to(world_pos) <= r_sq:
+			bonus += part.part_data.adjacent_fire_rate_bonus
+	return minf(bonus, 1.5)

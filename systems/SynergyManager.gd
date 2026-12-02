@@ -1,9 +1,10 @@
 class_name SynergyManager
 extends Node
 
-## Ueberwacht angedockte Bauteile und aktiviert die Runen-Synergien des Kolosses.
+## Ueberwacht angedockte Bauteile und aktiviert die 4 Runen-Synergien des Kolosses.
 
 const STONE_THRESHOLD: int = 10
+const SPEAR_THRESHOLD: int = 2
 const MERGE_COUNT: int = 3
 const BURNING_RAM_MULTIPLIER: float = 3.0
 const TREBUCHET_RESOURCE_PATH: String = "res://parts/resources/trebuchet.tres"
@@ -14,6 +15,7 @@ var _active_ids: Dictionary = {}
 var _stone_count: int = 0
 var _burning_wood_count: int = 0
 var _trebuchet_count: int = 0
+var _spear_count: int = 0
 var _is_evaluating: bool = false
 
 
@@ -40,6 +42,10 @@ func get_ram_damage_multiplier() -> float:
 
 func has_avalanche_mass() -> bool:
 	return _active_ids.has("avalanche_mass")
+
+
+func has_iron_maiden() -> bool:
+	return _active_ids.has("iron_maiden")
 
 
 func get_stone_count() -> int:
@@ -69,6 +75,7 @@ func _evaluate_synergies() -> void:
 	var stones: int = 0
 	var burning_wood: int = 0
 	var trebuchets: int = 0
+	var spears: int = 0
 
 	for part: BasePart in attached:
 		if part.part_data == null:
@@ -79,10 +86,13 @@ func _evaluate_synergies() -> void:
 			burning_wood += 1
 		if part.part_data.is_merged_upgrade:
 			trebuchets += 1
+		if part.part_data.mesh_type == PartData.MeshType.SPEAR_BARRICADE:
+			spears += 1
 
 	_stone_count = stones
 	_burning_wood_count = burning_wood
 	_trebuchet_count = trebuchets
+	_spear_count = spears
 
 	_set_synergy_state(
 		"burning_ram",
@@ -102,9 +112,15 @@ func _evaluate_synergies() -> void:
 		"Belagerungs-Krone",
 		"3 gleiche Geschuetze zu einem maechtigen Tribok verschmolzen!"
 	)
+	_set_synergy_state(
+		"iron_maiden",
+		spears >= SPEAR_THRESHOLD,
+		"Eiserne Jungfrau",
+		"Speer-Barrikaden spiessen Gegner auf und gewaehren +12 Zusatz-Ruestung!"
+	)
 
 	var active_list: Array[Dictionary] = _build_active_summary()
-	EventBus.synergies_updated.emit(active_list, _stone_count, _burning_wood_count, _trebuchet_count)
+	EventBus.synergies_updated.emit(active_list, _stone_count, _burning_wood_count, _trebuchet_count, _spear_count)
 	_is_evaluating = false
 
 

@@ -14,8 +14,9 @@ signal synergy_activated(synergy_id: String, display_name: String, description: 
 
 # Zusaetzliche entkoppelte Gameplay-, VFX- und UI-Signale
 signal synergy_deactivated(synergy_id: String)
-signal synergies_updated(active_synergies: Array[Dictionary], stone_count: int, burning_wood_count: int, trebuchet_count: int)
+signal synergies_updated(active_synergies: Array[Dictionary], stone_count: int, burning_wood_count: int, trebuchet_count: int, spear_count: int)
 signal core_stats_changed(current_hp: float, max_hp: float, total_mass: float, speed_ratio: float, attached_count: int, max_sockets: int, shrapnel_cd_ratio: float)
+signal temp_armor_changed(current_armor: float)
 signal enemy_count_changed(remaining: int)
 signal xp_gained(amount: int, total_shards: int)
 signal upgrade_selected(upgrade: Resource)

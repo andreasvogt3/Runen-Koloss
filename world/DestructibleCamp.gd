@@ -24,7 +24,11 @@ const PART_DROP_PATHS: Array[String] = [
 	"res://parts/resources/ballista.tres",
 	"res://parts/resources/catapult.tres",
 	"res://parts/resources/spear_barricade.tres",
-	"res://parts/resources/pitch_cauldron.tres"
+	"res://parts/resources/pitch_cauldron.tres",
+	"res://parts/resources/windmill_blade.tres",
+	"res://parts/resources/iron_ram.tres",
+	"res://parts/resources/rune_crystal.tres",
+	"res://parts/resources/powder_barrel.tres"
 ]
 
 const WOOD_DROP_PATHS: Array[String] = [

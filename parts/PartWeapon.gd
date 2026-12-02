@@ -87,6 +87,9 @@ func _fire_at(target: Node3D) -> void:
 			fire_rate_mult = core.call("get_weapon_fire_rate_mult") as float
 		if core.has_method("get_weapon_damage_mult"):
 			dmg_mult = core.call("get_weapon_damage_mult") as float
+		var sock_mgr: Node = core.get("socket_manager") as Node
+		if sock_mgr != null and sock_mgr.has_method("get_adjacent_fire_rate_bonus"):
+			fire_rate_mult += sock_mgr.call("get_adjacent_fire_rate_bonus", global_position) as float
 
 	var effective_rate: float = maxf(_data.fire_rate * fire_rate_mult, 0.1)
 	_cooldown_timer = 1.0 / effective_rate

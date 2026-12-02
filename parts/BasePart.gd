@@ -60,6 +60,7 @@ var _ram_cooldowns: Dictionary = {}
 var _fire_particles: CPUParticles3D = null
 var _loose_ring: MeshInstance3D = null
 var _pull_tether: MeshInstance3D = null
+var _spin_pivot: Node3D = null
 var _is_destroyed: bool = false
 
 
@@ -86,6 +87,7 @@ func _initialize_from_data() -> void:
 	max_hp_scaled = part_data.max_hp
 	current_hp = max_hp_scaled
 	var turret_pivot: Node3D = VisualBuilder.build_part_visual(visual_root, part_data)
+	_spin_pivot = turret_pivot if part_data.mesh_type == PartData.MeshType.WINDMILL_BLADE else null
 	part_weapon.setup(part_data, turret_pivot, self)
 	_build_loose_indicator()
 	_apply_state_collision()
@@ -310,6 +312,8 @@ func _shatter() -> void:
 
 	if part_data != null and part_data.causes_burn:
 		EventBus.spawn_fire_zone.emit(global_position, PITCH_FIRE_ZONE_RADIUS, PITCH_FIRE_ZONE_DURATION, PITCH_FIRE_ZONE_DPS)
+	if part_data != null and part_data.explodes_on_destroy:
+		_detonate_powder_barrel()
 
 	if _socket_manager != null and _socket_manager.has_method("detach_part"):
 		_socket_manager.call("detach_part", self)
@@ -375,6 +379,8 @@ func _process_pulling(delta: float) -> void:
 
 
 func _process_attached(delta: float) -> void:
+	if _spin_pivot != null and is_instance_valid(_spin_pivot):
+		_spin_pivot.rotate_z(delta * 5.2)
 	_tick_ram_cooldowns(delta)
 	_process_ramming()
 
@@ -420,9 +426,13 @@ func _process_ramming() -> void:
 		return
 
 	var ram_mult: float = 1.0
+	var iron_maiden_active: bool = false
 	var synergy_nodes: Array[Node] = get_tree().get_nodes_in_group("synergy_manager")
-	if not synergy_nodes.is_empty() and synergy_nodes[0].has_method("get_ram_damage_multiplier"):
-		ram_mult = synergy_nodes[0].call("get_ram_damage_multiplier") as float
+	if not synergy_nodes.is_empty():
+		if synergy_nodes[0].has_method("get_ram_damage_multiplier"):
+			ram_mult = synergy_nodes[0].call("get_ram_damage_multiplier") as float
+		if synergy_nodes[0].has_method("has_iron_maiden"):
+			iron_maiden_active = synergy_nodes[0].call("has_iron_maiden") as bool
 
 	var speed_factor: float = clampf(speed / 7.5, 0.65, 2.2)
 	var final_dmg: float = part_data.contact_damage * speed_factor * ram_mult
@@ -439,7 +449,17 @@ func _process_ramming() -> void:
 				kb_dir = Vector3.FORWARD
 			else:
 				kb_dir = kb_dir.normalized()
-			body.call("take_damage", final_dmg, kb_dir * (8.0 + speed * 0.6), is_fire_hit)
+			var hit_dmg: float = final_dmg
+			if body.is_in_group("bosses"):
+				hit_dmg *= part_data.structure_boss_damage_mult
+			if iron_maiden_active and part_data.mesh_type == PartData.MeshType.SPEAR_BARRICADE:
+				hit_dmg *= 1.5
+				if body.has_method("apply_impale"):
+					body.call("apply_impale", 0.85)
+				if _core_ref.has_method("add_temp_armor"):
+					_core_ref.call("add_temp_armor", 12.0, 6.0)
+				VisualBuilder.spawn_burst_particles(get_tree().current_scene, body.global_position + Vector3(0.0, 0.6, 0.0), VisualBuilder.COL_GOLD, 8, 5.5, 0.16)
+			body.call("take_damage", hit_dmg, kb_dir * (8.0 + speed * 0.6), is_fire_hit)
 			if part_data.causes_burn:
 				EventBus.spawn_fire_zone.emit(body.global_position, PITCH_FIRE_ZONE_RADIUS * 0.85, PITCH_FIRE_ZONE_DURATION, PITCH_FIRE_ZONE_DPS)
 				_spread_fire_to_neighbors()
@@ -452,7 +472,7 @@ func _process_ramming() -> void:
 			if _ram_cooldowns.has(camp_id):
 				continue
 			_ram_cooldowns[camp_id] = RAM_COOLDOWN
-			body.call("take_damage", final_dmg)
+			body.call("take_damage", final_dmg * part_data.structure_boss_damage_mult)
 
 
 func _spread_fire_to_neighbors() -> void:
@@ -512,4 +532,39 @@ func _explode_shrapnel() -> void:
 	VisualBuilder.spawn_burst_particles(fx_parent, global_position, col, 14, 8.5, 0.22)
 	if part_data != null and part_data.causes_burn:
 		EventBus.spawn_fire_zone.emit(global_position, PITCH_FIRE_ZONE_RADIUS, PITCH_FIRE_ZONE_DURATION, PITCH_FIRE_ZONE_DPS)
+	if part_data != null and part_data.explodes_on_destroy:
+		_detonate_powder_barrel()
 	queue_free()
+
+
+func _detonate_powder_barrel() -> void:
+	if part_data == null or not is_inside_tree():
+		return
+	var rad: float = maxf(part_data.explosion_radius, 5.5)
+	var dmg: float = maxf(part_data.explosion_damage, 80.0)
+	var fx_parent: Node = get_tree().current_scene
+	VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, rad, VisualBuilder.COL_FIRE_ORANGE, 0.42)
+	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_FIRE_ORANGE, 24, 10.5, 0.28)
+	SoundManager.play_sfx("powder_boom", -1.5)
+	EventBus.request_hit_stop.emit(0.04)
+	EventBus.request_screen_shake.emit(0.55, 0.28)
+
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node):
+			continue
+		var enemy: Node3D = node as Node3D
+		if enemy == null:
+			continue
+		var delta_xz: Vector3 = Vector3(enemy.global_position.x - global_position.x, 0.0, enemy.global_position.z - global_position.z)
+		if delta_xz.length() <= rad and enemy.has_method("take_damage"):
+			var kb_dir: Vector3 = delta_xz.normalized() if delta_xz.length_squared() > 0.01 else Vector3.FORWARD
+			enemy.call("take_damage", dmg, kb_dir * 16.0, true)
+
+	for node: Node in get_tree().get_nodes_in_group("destructible_camps"):
+		if not is_instance_valid(node):
+			continue
+		var camp: Node3D = node as Node3D
+		if camp == null:
+			continue
+		if Vector3(camp.global_position.x - global_position.x, 0.0, camp.global_position.z - global_position.z).length() <= rad + 1.0 and camp.has_method("take_damage"):
+			camp.call("take_damage", dmg)

@@ -12,9 +12,11 @@ const STARTER_PART_PATHS: Array[String] = [
 	"res://parts/resources/ballista.tres",
 	"res://parts/resources/spear_barricade.tres",
 	"res://parts/resources/castle_merlon.tres",
-	"res://parts/resources/wood_palisade.tres",
-	"res://parts/resources/catapult.tres",
-	"res://parts/resources/pitch_cauldron.tres"
+	"res://parts/resources/windmill_blade.tres",
+	"res://parts/resources/iron_ram.tres",
+	"res://parts/resources/rune_crystal.tres",
+	"res://parts/resources/powder_barrel.tres",
+	"res://parts/resources/catapult.tres"
 ]
 
 const CAMERA_FOLLOW_SPEED: float = 6.5

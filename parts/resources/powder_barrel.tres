@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="PartData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://parts/PartData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+part_name = "Schwarzpulver-Fass"
+category = 0
+max_hp = 35.0
+weight = 4.5
+is_flammable = true
+weapon_damage = 0.0
+fire_rate = 0.0
+color = Color(0.42, 0.27, 0.16, 1)
+mesh_type = 12
+accent_color = Color(0.85, 0.24, 0.18, 1)
+contact_damage = 16.0
+shrapnel_damage = 50.0
+projectile_range = 0.0
+projectile_speed = 0.0
+is_aoe_projectile = false
+aoe_radius = 0.0
+causes_burn = true
+is_merged_upgrade = false
+speed_bonus = 0.0
+structure_boss_damage_mult = 1.0
+magnet_radius_bonus = 0.0
+adjacent_fire_rate_bonus = 0.0
+explodes_on_destroy = true
+explosion_radius = 6.2
+explosion_damage = 95.0

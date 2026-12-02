@@ -20,7 +20,11 @@ const DROP_PART_PATHS: Array[String] = [
 	"res://parts/resources/ballista.tres",
 	"res://parts/resources/catapult.tres",
 	"res://parts/resources/spear_barricade.tres",
-	"res://parts/resources/pitch_cauldron.tres"
+	"res://parts/resources/pitch_cauldron.tres",
+	"res://parts/resources/windmill_blade.tres",
+	"res://parts/resources/iron_ram.tres",
+	"res://parts/resources/rune_crystal.tres",
+	"res://parts/resources/powder_barrel.tres"
 ]
 
 @export var enemy_data: EnemyData = null
@@ -36,6 +40,7 @@ var _knockback_vel: Vector3 = Vector3.ZERO
 var _attack_timer: float = 0.0
 var _burn_timer: float = 0.0
 var _burn_tick_accum: float = 0.0
+var _impale_timer: float = 0.0
 var _is_dead: bool = false
 
 var _lancer_state: int = 0
@@ -122,6 +127,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_attack_timer = maxf(_attack_timer - delta, 0.0)
+	_impale_timer = maxf(_impale_timer - delta, 0.0)
 	_process_burn(delta)
 
 	var core: Node3D = _find_core()
@@ -142,7 +148,8 @@ func _physics_process(delta: float) -> void:
 		move_vel = _update_melee_ai(dist_to_core, dir_to_core, core)
 
 	_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, minf(delta * KNOCKBACK_DECAY, 1.0))
-	velocity = Vector3(move_vel.x + _knockback_vel.x, 0.0, move_vel.z + _knockback_vel.z)
+	var impale_scale: float = 0.30 if _impale_timer > 0.0 else 1.0
+	velocity = Vector3(move_vel.x * impale_scale + _knockback_vel.x, 0.0, move_vel.z * impale_scale + _knockback_vel.z)
 	move_and_slide()
 
 	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
@@ -281,6 +288,10 @@ func _process_burn(delta: float) -> void:
 		take_damage(BURN_DPS * 0.4, Vector3.ZERO, false)
 	if _burn_timer <= 0.0 and _fire_particles != null:
 		_fire_particles.emitting = false
+
+
+func apply_impale(duration: float) -> void:
+	_impale_timer = maxf(_impale_timer, duration)
 
 
 func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO, is_fire: bool = false) -> void:
