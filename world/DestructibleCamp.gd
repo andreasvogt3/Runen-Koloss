@@ -153,8 +153,10 @@ func _process(delta: float) -> void:
 func take_damage(amount: float) -> void:
 	if _is_destroyed:
 		return
-	_current_hp -= amount
+		_current_hp -= amount
 	VisualBuilder.flash_node_meshes(visual_root, 0.08)
+	if amount >= 1.0:
+		EventBus.spawn_damage_number.emit(global_position + Vector3(0.0, 0.8, 0.0), amount, Color(0.95, 0.84, 0.65, 1.0), amount >= 45.0)
 
 	var tween: Tween = create_tween()
 	tween.tween_property(visual_root, "scale", Vector3(1.10, 0.90, 1.10), 0.06)

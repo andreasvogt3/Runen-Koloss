@@ -199,6 +199,7 @@ func _trigger_avalanche_earthquake() -> void:
 func _process_magnet_pull(_delta: float) -> void:
 	var pulling: bool = Input.is_action_pressed("magnet_pull")
 	magnet_aura_root.visible = pulling
+	SoundManager.set_magnet_hum_active(pulling)
 	if pulling and _aura_mesh != null:
 		var pulse: float = 1.0 + sin(Time.get_ticks_msec() * 0.01) * 0.06
 		_aura_mesh.scale = Vector3(magnet_radius * pulse, 1.0, magnet_radius * pulse)
@@ -315,6 +316,7 @@ func _die() -> void:
 	if _is_dead:
 		return
 	_is_dead = true
+	SoundManager.set_magnet_hum_active(false)
 	VisualBuilder.spawn_burst_particles(get_tree().current_scene, global_position, VisualBuilder.COL_RUNE_BLUE, 30, 10.0, 0.28)
 	var spawner_nodes: Array[Node] = get_tree().get_nodes_in_group("wave_spawner")
 	var wave_num: int = 1

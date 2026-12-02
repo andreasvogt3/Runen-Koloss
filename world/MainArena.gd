@@ -63,6 +63,7 @@ func _ready() -> void:
 	EventBus.spawn_rune_shard.connect(_on_spawn_rune_shard)
 	EventBus.wave_started.connect(_on_wave_started)
 	EventBus.upgrade_selected.connect(_on_upgrade_selected)
+	EventBus.spawn_damage_number.connect(_on_spawn_damage_number)
 
 	_spawn_starter_debris()
 	wave_spawner.start_next_wave()
@@ -71,11 +72,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if core == null or not is_instance_valid(core):
 		return
-	var radius_bonus: float = maxf(core.socket_manager.get_outer_radius() - 1.0, 0.0) * 1.15
+	var radius_bonus: float = maxf(core.socket_manager.get_outer_radius() - 1.0, 0.0) * 1.25
+	var mass_bonus: float = maxf(core.get_total_mass() - 10.0, 0.0) * 0.042
+	var zoom_bonus: float = clampf(radius_bonus + mass_bonus, 0.0, 11.5)
 	var target_rig_pos: Vector3 = Vector3(core.global_position.x, core.global_position.y - 0.78, core.global_position.z)
 	camera_rig.global_position = camera_rig.global_position.lerp(target_rig_pos, minf(delta * CAMERA_FOLLOW_SPEED, 1.0))
 
-	var target_cam_pos: Vector3 = Vector3(0.0, CAMERA_BASE_HEIGHT + radius_bonus, CAMERA_BASE_Z_OFFSET + radius_bonus * 0.72)
+	var target_cam_pos: Vector3 = Vector3(0.0, CAMERA_BASE_HEIGHT + zoom_bonus, CAMERA_BASE_Z_OFFSET + zoom_bonus * 0.74)
 	main_camera.position = main_camera.position.lerp(target_cam_pos, minf(delta * 4.0, 1.0))
 
 
@@ -156,3 +159,9 @@ func _on_spawn_rune_shard(world_pos: Vector3, value: int) -> void:
 	var launch: Vector3 = Vector3(cos(angle), 0.0, sin(angle)) * randf_range(2.2, 4.4)
 	shard.configure(world_pos, value, launch)
 	effects_container.add_child(shard)
+
+
+func _on_spawn_damage_number(world_pos: Vector3, amount: float, color: Color, is_crit: bool) -> void:
+	var dmg_num: DamageNumber3D = DamageNumber3D.new()
+	dmg_num.configure(world_pos, amount, color, is_crit)
+	effects_container.add_child(dmg_num)

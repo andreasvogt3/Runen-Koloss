@@ -295,8 +295,11 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO, is_fire: bool
 		if _fire_particles != null:
 			_fire_particles.emitting = true
 
-	VisualBuilder.flash_node_meshes(visual_root, 0.08)
+		VisualBuilder.flash_node_meshes(visual_root, 0.08)
 	_update_hp_bar()
+	if amount >= 1.0:
+		var is_crit: bool = amount >= 40.0 or is_fire
+		EventBus.spawn_damage_number.emit(global_position, amount, Color(1.0, 0.92, 0.86, 1.0), is_crit)
 
 	if current_hp <= 0.0:
 		_die()

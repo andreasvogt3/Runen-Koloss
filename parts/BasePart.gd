@@ -59,6 +59,7 @@ var _bob_phase: float = 0.0
 var _ram_cooldowns: Dictionary = {}
 var _fire_particles: CPUParticles3D = null
 var _loose_ring: MeshInstance3D = null
+var _pull_tether: MeshInstance3D = null
 var _is_destroyed: bool = false
 
 
@@ -73,6 +74,7 @@ func setup(data: PartData, initial_state: PartState = PartState.LOOSE, launch_ve
 func _ready() -> void:
 	_bob_phase = randf() * TAU
 	_build_fire_particles()
+	_build_pull_tether()
 	if part_data != null:
 		_initialize_from_data()
 
@@ -123,6 +125,18 @@ func _build_fire_particles() -> void:
 	fire_visual.add_child(_fire_particles)
 
 
+func _build_pull_tether() -> void:
+	_pull_tether = MeshInstance3D.new()
+	var box: BoxMesh = BoxMesh.new()
+	box.size = Vector3(0.09, 0.09, 1.0)
+	_pull_tether.mesh = box
+	_pull_tether.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
+	_pull_tether.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pull_tether.visible = false
+	_pull_tether.top_level = true
+	add_child(_pull_tether)
+
+
 func _build_loose_indicator() -> void:
 	if _loose_ring != null and is_instance_valid(_loose_ring):
 		_loose_ring.queue_free()
@@ -153,6 +167,8 @@ func _apply_state_collision() -> void:
 			hit_area.monitorable = true
 			if _loose_ring != null:
 				_loose_ring.visible = true
+			if _pull_tether != null:
+				_pull_tether.visible = false
 		PartState.PULLING:
 			hit_area.collision_layer = 0
 			hit_area.collision_mask = 0
@@ -160,6 +176,8 @@ func _apply_state_collision() -> void:
 			hit_area.monitorable = false
 			if _loose_ring != null:
 				_loose_ring.visible = false
+			if _pull_tether != null:
+				_pull_tether.visible = true
 		PartState.ATTACHED:
 			add_to_group("attached_parts")
 			hit_area.collision_layer = LAYER_ATTACHED_PARTS
@@ -168,6 +186,8 @@ func _apply_state_collision() -> void:
 			hit_area.monitorable = true
 			if _loose_ring != null:
 				_loose_ring.visible = false
+			if _pull_tether != null:
+				_pull_tether.visible = false
 		PartState.SHRAPNEL:
 			hit_area.collision_layer = 0
 			hit_area.collision_mask = LAYER_WORLD | LAYER_ENEMIES
@@ -175,6 +195,8 @@ func _apply_state_collision() -> void:
 			hit_area.monitorable = false
 			if _loose_ring != null:
 				_loose_ring.visible = false
+			if _pull_tether != null:
+				_pull_tether.visible = false
 
 
 func is_attached() -> bool:
@@ -345,6 +367,11 @@ func _process_pulling(delta: float) -> void:
 
 	global_position += to_target.normalized() * _pull_speed * delta
 	visual_root.rotate_y(delta * 6.0)
+	if _pull_tether != null and is_instance_valid(_pull_tether) and dist > 0.15:
+		_pull_tether.visible = true
+		_pull_tether.global_position = (global_position + target_pos) * 0.5
+		_pull_tether.look_at(target_pos, Vector3.UP)
+		_pull_tether.scale = Vector3(1.0, 1.0, dist)
 
 
 func _process_attached(delta: float) -> void:
