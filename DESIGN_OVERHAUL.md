@@ -67,4 +67,4 @@
 - [x] **Block 5:** Art-Direction-Harmonisierung, shader-gestützte Materialien, flatternde Banner, Landmark-Bauten & `320m`-Post-Processing
 - [x] **Block 6:** Lebendige Mittelalter-Ambience, Boss-Kriegstrommeln & neue Combo-/Schrein-/Schmiede-SFX
 - [x] **Block 7:** Handgefertigtes Indie-UI, Live-Vektor-Minimap (`MinimapWidget.gd`), Combo-/Schwung-HUD & ausgebautes 3D-Diorama-Menü
-- [ ] **Block 8:** Großwelt-QA-Testsuite (`AutoPlaytest.gd`), Performance-Härtung (`avg_step_ms`), Doku-Update & finaler Push
+- [x] **Block 8:** Großwelt-QA-Testsuite (`AutoPlaytest.gd`), Performance-Härtung (`avg_step_ms`), Doku-Update & finaler Push

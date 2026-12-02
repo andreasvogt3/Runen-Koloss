@@ -27,6 +27,13 @@ var _prev_core_pos: Vector3 = Vector3.ZERO
 var _last_phys_frame: int = 0
 var _initialized_playtest: bool = false
 var _pending_quit_frames: int = -1
+var _world_bound: float = 0.0
+var _foliage_instances: int = 0
+var _pois_registered: int = 0
+var _momentum_events: int = 0
+var _combo_events: int = 0
+var _minimap_ok: bool = false
+var _dist_traveled: float = 0.0
 
 
 func _initialize() -> void:
@@ -41,6 +48,9 @@ func _setup_playtest() -> void:
 		eb.synergy_activated.connect(_on_synergy_activated)
 		eb.boss_spawned.connect(_on_boss_spawned)
 		eb.shrapnel_fired.connect(_on_shrapnel_fired)
+		eb.poi_registered.connect(_on_poi_registered)
+		eb.momentum_updated.connect(_on_momentum_updated)
+		eb.combo_updated.connect(_on_combo_updated)
 
 	_test_savegame_roundtrip()
 
@@ -85,6 +95,19 @@ func _on_shrapnel_fired(_origin: Vector3, _count: int) -> void:
 	_shrapnel_events += 1
 
 
+func _on_poi_registered(_id: int, _ptype: int, _title: String, _pos: Vector3) -> void:
+	_pois_registered += 1
+
+
+func _on_momentum_updated(_ratio: float, _overdrive: bool) -> void:
+	_momentum_events += 1
+
+
+func _on_combo_updated(combo_count: int, _mult: float, _ratio: float) -> void:
+	if combo_count > 0:
+		_combo_events += 1
+
+
 func _start_mission(mid: int) -> void:
 	_cleanup_arena()
 	_release_all_inputs()
@@ -99,6 +122,18 @@ func _start_mission(mid: int) -> void:
 		return
 	root.add_child(_arena)
 	_core = _arena.get_node_or_null("Core") as Node3D
+	var lb: Node = _arena.get_node_or_null("LevelBuilder")
+	if lb != null:
+		if lb.has_method("get_playable_half"):
+			_world_bound = maxf(_world_bound, float(lb.call("get_playable_half")))
+		if lb.has_method("get_foliage_builder"):
+			var fb: Node = lb.call("get_foliage_builder") as Node
+			if fb != null and fb.has_method("get_total_instance_count"):
+				_foliage_instances += int(fb.call("get_total_instance_count"))
+	var hud: Node = _arena.get_node_or_null("HUD")
+	if hud != null and hud.has_method("get_minimap_widget"):
+		if hud.call("get_minimap_widget") != null:
+			_minimap_ok = true
 	_step_in_mission = 0
 	if _core != null:
 		_prev_core_pos = _core.global_position
@@ -189,6 +224,7 @@ func _process(_delta: float) -> bool:
 		if cur_phys > _last_phys_frame:
 			_last_phys_frame = cur_phys
 			var moved: float = Vector2(_core.global_position.x - _prev_core_pos.x, _core.global_position.z - _prev_core_pos.z).length()
+			_dist_traveled += moved
 			if moved < 0.01:
 				_stuck_frames += 1
 			_prev_core_pos = _core.global_position
@@ -208,6 +244,24 @@ func _process(_delta: float) -> bool:
 				_errors += 1
 			if _shrapnel_events < 2:
 				push_error("AutoPlaytest: Expected >=2 shrapnel salvo/nova events, got %d" % _shrapnel_events)
+				_errors += 1
+			if _world_bound < 120.0:
+				push_error("AutoPlaytest: Expected large world_bound >= 120.0, got %.1f" % _world_bound)
+				_errors += 1
+			if _foliage_instances < 10000:
+				push_error("AutoPlaytest: Expected MultiMesh foliage >= 10000 across 10 missions, got %d" % _foliage_instances)
+				_errors += 1
+			if _pois_registered < 60:
+				push_error("AutoPlaytest: Expected POIs >= 60 across 10 missions, got %d" % _pois_registered)
+				_errors += 1
+			if not _minimap_ok:
+				push_error("AutoPlaytest: MinimapWidget not mounted on HUD!")
+				_errors += 1
+			if _dist_traveled < 8.0:
+				push_error("AutoPlaytest: Expected dist_traveled >= 8.0, got %.1f" % _dist_traveled)
+				_errors += 1
+			if _combo_events < 1:
+				push_error("AutoPlaytest: Expected >=1 combo event, got %d" % _combo_events)
 				_errors += 1
 			_release_all_inputs()
 			_cleanup_arena()
@@ -270,7 +324,7 @@ func _damage_a_camp() -> void:
 		return
 	var camp: Node = camps[0]
 	if is_instance_valid(camp) and camp.has_method("take_damage"):
-		camp.call("take_damage", 25.0)
+		camp.call("take_damage", 120.0)
 		_camps_damaged += 1
 
 
@@ -294,6 +348,13 @@ func _finish_and_quit() -> void:
 		"bosses_damaged": _bosses_damaged,
 		"camps_damaged": _camps_damaged,
 		"savegame_ok": _savegame_ok,
+		"world_bound": snappedf(_world_bound, 0.1),
+		"foliage_instances": _foliage_instances,
+		"pois_registered": _pois_registered,
+		"minimap_ok": _minimap_ok,
+		"momentum_events": _momentum_events,
+		"combo_events": _combo_events,
+		"dist_traveled": snappedf(_dist_traveled, 0.1),
 		"avg_step_ms": snappedf(avg_ms, 0.001)
 	}
 	print("METRICS_JSON: " + JSON.stringify(summary))

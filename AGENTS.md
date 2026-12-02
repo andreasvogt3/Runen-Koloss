@@ -34,11 +34,12 @@ Alle Systeme sind ueber `EventBus`, `SoundManager` und `MissionManager` sauber e
 | Pfad | Aufgabe |
 | :--- | :--- |
 | `project.godot` | Input Map (`WASD`, `magnet_pull`, `shrapnel_blast`, `pause_menu`), Autoloads (`EventBus`, `SoundManager`, `MissionManager`), Physics-Layer 1–8, Startszene `ui/MainMenu.tscn` |
-| `autoload/EventBus.gd` | Globale Signale fuer Teile, Schaden, Synergien, Wellen, Bosse, Missionen, Spawns & Juice |
-| `autoload/SoundManager.gd` | Prozeduraler 16-Bit-PCM-Synthesizer (`AudioStreamWAV`) fuer 16 mittelalterliche SFX + Magnet-Loop, Polyphonie-Limiter & Voice-Ducking |
+| `autoload/EventBus.gd` | Globale Signale fuer Teile, Schaden, Synergien, Wellen, Bosse, Missionen, POIs, Schwung & Combo |
+| `autoload/SoundManager.gd` | Prozeduraler 16-Bit-PCM-Synthesizer (`AudioStreamWAV`) fuer 21 SFX-Cues + Ambience-, Boss-Trommel- & Magnet-Loops |
 | `autoload/MissionManager.gd` | Kampagnen-Manager (10 Missionen), Fortschritt & atomare `user://savegame.json`-Persistenz mit Schema-Validierung |
-| `core/Core.tscn`, `CoreController.gd` | Spieler-`CharacterBody3D`, Traegheit, Banking, Squash-Stretch, Magnet, Salve+Dash / 360°-Nova & Temp-Ruestung |
+| `core/Core.tscn`, `CoreController.gd` | Spieler-`CharacterBody3D`, Hangabtriebs-Schwung (`2.2x`), Verwuestungs-Combo, Roll-Furchen, Salve+Dash / 360°-Nova & Temp-Ruestung |
 | `core/SocketManager.gd` | 3 konzentrische Socket-Ringe (6 / 12 / 24 = 42 Slots), Kompaktierung, Smart-Prio-Salve, Tribok-Fusion & Bauteil-Boni |
+| `shaders/*.gdshader` | 5 Custom Stylized Shader: `terrain_splat`, `medieval_water`, `stylized_grass`, `banner_wave`, `rune_energy` |
 | `parts/PartData.gd`, `BasePart.tscn/.gd`, `PartWeapon.gd` | 5 Kategorien, 13 `MeshType`s, Zustandsmaschine (`LOOSE`, `PULLING`, `ATTACHED`, `SHRAPNEL`), Durchschlags-Schrapnell, Vorhalte-Zielen |
 | `parts/resources/*.tres` | 13 Bauteile inkl. Windmuehlenfluegel, Eisen-Rammbock, Runen-Kristall & Schwarzpulver-Fass |
 | `enemies/EnemyData.gd`, `WaveData.gd`, `BaseEnemy.tscn/.gd`, `WaveSpawner.gd` | 4 Standardgegner + datengetriebener Kampagnen-Spawner |
@@ -47,9 +48,10 @@ Alle Systeme sind ueber `EventBus`, `SoundManager` und `MissionManager` sauber e
 | `systems/SynergyManager.gd` | 4 Synergien: *Brennender Rammbock*, *Lawinen-Masse*, *Belagerungs-Krone*, *Eiserne Jungfrau* |
 | `systems/JuiceManager.gd`, `DamageNumber3D.gd` | Hit-Stop (`0,04s`), Screen-Shake & schwebende 3D-Schadenszahlen |
 | `systems/MissionData.gd`, `UpgradeData.gd`, `Projectile.gd`, `FireZone.gd`, `RuneShard.gd` | Missions-, Upgrade-, Projektil-, Feuerzonen- & XP-Splitter-Systeme |
-| `world/MedievalLevelBuilder.gd`, `DestructibleCamp.tscn/.gd`, `MainArena.tscn/.gd` | Subdivided Terrain-`ArrayMesh` mit Trimesh-Kollision, 10 Biome, zerstoerbare Doerfer |
+| `world/MedievalLevelBuilder.gd`, `WorldFoliageBuilder.gd`, `WorldPOI.gd` | `320m x 320m` Multi-Distrikt-Terrain (Vertex-Splatting, geschwungene Strassen), GPU-`MultiMesh`-Vegetation & 6 POI-Arten |
+| `world/DestructibleCamp.tscn/.gd`, `MainArena.tscn/.gd` | Domino-Gebaeudeeinsturz, Ruinen-Truemmer, Schornsteinrauch, Garnisonen, Look-Ahead-Kamera & Biom-Luftpartikel |
 | `world/missions/mission_01.tres`..`mission_10.tres` | 10 Kampagnen-Missionen mit eigenen Biomen, Lichtstimmungen & Bossen |
-| `ui/MainMenu.tscn/.gd`, `ui/HUD.tscn/.gd` | 3D-Diorama-Hauptmenue, 10-Missionen-Auswahl, Boss-HP-Leiste mit Phasenmarkern, Onboarding, Upgrade-Hotkeys `1`/`2`/`3`, Pause (`ESC`) & Sieg-Overlay |
+| `ui/MainMenu.tscn/.gd`, `ui/HUD.tscn/.gd`, `ui/MinimapWidget.gd` | 3D-Diorama-Hauptmenue mit Gras/Bannern, Live-Vektor-Minimap, Schwung-/Combo-HUD, Bossbar, Upgrade-Hotkeys `1`/`2`/`3` & Overlays |
 | `tests/AutoPlaytest.gd`, `tests/verify_all.ps1`, `tests/iteration_log.md` | Automatisierte 10-Missionen-Testsuite (`--headless`), statische GDScript-/Resource-Pruefung & 50-Iterationen-Logbuch |
 
 ---
