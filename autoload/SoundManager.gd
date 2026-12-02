@@ -1,16 +1,71 @@
 extends Node
 
 ## Prozedurales Audio- & SFX-System (AudioStreamWAV-Synthese zur Laufzeit).
+## Iteration 39-40: Warme mittelalterliche PCM-Huellkurven, Polyphonie-Limiter,
+## Cooldown-Steuerung, Voice-Ducking sowie neue Kampf- & Belagerungs-Cues.
 
 const SAMPLE_RATE: int = 22050
 const PLAYER_POOL_SIZE: int = 12
+const MAX_CONCURRENT_VOICES: int = 8
 const PITCH_MIN: float = 0.90
 const PITCH_MAX: float = 1.15
+const DEFAULT_SFX_COOLDOWN_MS: int = 45
+const DUCK_VOICE_THRESHOLD: int = 3
+const DUCK_STEP_DB: float = 1.35
+const DUCK_MAX_REDUCTION_DB: float = 9.0
+const LOW_HP_RATIO_THRESHOLD: float = 0.30
+
+const _SFX_COOLDOWNS_MS: Dictionary = {
+	"hit_impact": 45,
+	"stone_crash": 55,
+	"wood_splinter": 50,
+	"iron_clank": 45,
+	"fire_crackle": 95,
+	"shrapnel_blast": 80,
+	"powder_boom": 85,
+	"salvo_fire": 70,
+	"nova_blast": 120,
+	"low_hp_pulse": 900,
+	"trebuchet_merge": 150,
+	"boss_horn": 350,
+	"synergy_fanfare": 250,
+	"mission_victory": 500,
+	"ui_click": 35
+}
+
+const _SFX_PRIORITY: Dictionary = {
+	"mission_victory": 3,
+	"synergy_fanfare": 3,
+	"boss_horn": 3,
+	"trebuchet_merge": 3,
+	"ui_click": 3,
+	"shrapnel_blast": 2,
+	"powder_boom": 2,
+	"nova_blast": 2,
+	"salvo_fire": 2,
+	"low_hp_pulse": 2,
+	"stone_crash": 1,
+	"wood_splinter": 1,
+	"iron_clank": 1,
+	"fire_crackle": 1,
+	"hit_impact": 1
+}
+
+const _SFX_FALLBACKS: Dictionary = {
+	"salvo_fire": "shrapnel_blast",
+	"nova_blast": "powder_boom",
+	"low_hp_pulse": "hit_impact",
+	"trebuchet_merge": "synergy_fanfare"
+}
 
 var master_volume: float = 0.85
 
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _player_base_db: Array[float] = []
+var _player_start_msec: Array[int] = []
+var _player_priorities: Array[int] = []
+var _last_played_msec: Dictionary = {}
 var _next_player_idx: int = 0
 var _magnet_player: AudioStreamPlayer = null
 var _magnet_active: bool = false
@@ -18,38 +73,88 @@ var _magnet_active: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_generate_all_streams()
+	_build_sounds()
 	_build_player_pool()
 	set_master_volume(master_volume)
 	_connect_event_bus()
 
 
+func _exit_tree() -> void:
+	_disconnect_event_bus()
+
+
 func _build_player_pool() -> void:
+	_players.clear()
+	_player_base_db.clear()
+	_player_start_msec.clear()
+	_player_priorities.clear()
+
 	for i: int in range(PLAYER_POOL_SIZE):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
 		_players.append(p)
+		_player_base_db.append(-3.0)
+		_player_start_msec.append(0)
+		_player_priorities.append(1)
 
 	_magnet_player = AudioStreamPlayer.new()
 	_magnet_player.bus = "Master"
-	_magnet_player.volume_db = -9.0
-	if _streams.has("magnet_hum"):
-		_magnet_player.stream = _streams["magnet_hum"] as AudioStreamWAV
+	_magnet_player.volume_db = -9.5
+	var raw_magnet: Variant = _streams.get("magnet_hum", null)
+	if typeof(raw_magnet) == TYPE_OBJECT and is_instance_valid(raw_magnet):
+		_magnet_player.stream = raw_magnet as AudioStreamWAV
 	add_child(_magnet_player)
 
 
 func _connect_event_bus() -> void:
-	EventBus.part_attached.connect(_on_part_attached)
-	EventBus.shrapnel_fired.connect(_on_shrapnel_fired)
-	EventBus.core_damaged.connect(_on_core_damaged)
-	EventBus.enemy_killed.connect(_on_enemy_killed)
-	EventBus.camp_destroyed.connect(_on_camp_destroyed)
-	EventBus.earthquake_triggered.connect(_on_earthquake_triggered)
-	EventBus.synergy_activated.connect(_on_synergy_activated)
-	EventBus.part_burn_state_changed.connect(_on_part_burn_state_changed)
-	EventBus.boss_spawned.connect(_on_boss_spawned)
-	EventBus.mission_completed.connect(_on_mission_completed)
+	if not is_instance_valid(EventBus):
+		return
+	if not EventBus.part_attached.is_connected(_on_part_attached):
+		EventBus.part_attached.connect(_on_part_attached)
+	if not EventBus.shrapnel_fired.is_connected(_on_shrapnel_fired):
+		EventBus.shrapnel_fired.connect(_on_shrapnel_fired)
+	if not EventBus.core_damaged.is_connected(_on_core_damaged):
+		EventBus.core_damaged.connect(_on_core_damaged)
+	if not EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.connect(_on_enemy_killed)
+	if not EventBus.camp_destroyed.is_connected(_on_camp_destroyed):
+		EventBus.camp_destroyed.connect(_on_camp_destroyed)
+	if not EventBus.earthquake_triggered.is_connected(_on_earthquake_triggered):
+		EventBus.earthquake_triggered.connect(_on_earthquake_triggered)
+	if not EventBus.synergy_activated.is_connected(_on_synergy_activated):
+		EventBus.synergy_activated.connect(_on_synergy_activated)
+	if not EventBus.part_burn_state_changed.is_connected(_on_part_burn_state_changed):
+		EventBus.part_burn_state_changed.connect(_on_part_burn_state_changed)
+	if not EventBus.boss_spawned.is_connected(_on_boss_spawned):
+		EventBus.boss_spawned.connect(_on_boss_spawned)
+	if not EventBus.mission_completed.is_connected(_on_mission_completed):
+		EventBus.mission_completed.connect(_on_mission_completed)
+
+
+func _disconnect_event_bus() -> void:
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.part_attached.is_connected(_on_part_attached):
+		EventBus.part_attached.disconnect(_on_part_attached)
+	if EventBus.shrapnel_fired.is_connected(_on_shrapnel_fired):
+		EventBus.shrapnel_fired.disconnect(_on_shrapnel_fired)
+	if EventBus.core_damaged.is_connected(_on_core_damaged):
+		EventBus.core_damaged.disconnect(_on_core_damaged)
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	if EventBus.camp_destroyed.is_connected(_on_camp_destroyed):
+		EventBus.camp_destroyed.disconnect(_on_camp_destroyed)
+	if EventBus.earthquake_triggered.is_connected(_on_earthquake_triggered):
+		EventBus.earthquake_triggered.disconnect(_on_earthquake_triggered)
+	if EventBus.synergy_activated.is_connected(_on_synergy_activated):
+		EventBus.synergy_activated.disconnect(_on_synergy_activated)
+	if EventBus.part_burn_state_changed.is_connected(_on_part_burn_state_changed):
+		EventBus.part_burn_state_changed.disconnect(_on_part_burn_state_changed)
+	if EventBus.boss_spawned.is_connected(_on_boss_spawned):
+		EventBus.boss_spawned.disconnect(_on_boss_spawned)
+	if EventBus.mission_completed.is_connected(_on_mission_completed):
+		EventBus.mission_completed.disconnect(_on_mission_completed)
 
 
 func set_master_volume(linear: float) -> void:
@@ -59,21 +164,82 @@ func set_master_volume(linear: float) -> void:
 
 
 func play_sfx(sfx_name: String, volume_db: float = -3.0, randomize_pitch: bool = true) -> void:
-	if not _streams.has(sfx_name) or _players.is_empty():
+	if _players.is_empty():
 		return
-	var stream: AudioStreamWAV = _streams[sfx_name] as AudioStreamWAV
+	var stream: AudioStreamWAV = _resolve_stream(sfx_name)
 	if stream == null:
 		return
-	var p: AudioStreamPlayer = _players[_next_player_idx]
-	_next_player_idx = (_next_player_idx + 1) % _players.size()
-	p.stream = stream
-	p.volume_db = volume_db
-	p.pitch_scale = randf_range(PITCH_MIN, PITCH_MAX) if randomize_pitch else 1.0
-	p.play()
+
+	var now_msec: int = Time.get_ticks_msec()
+	var cooldown_ms: int = _get_sfx_cooldown_ms(sfx_name)
+	var last_msec: int = int(_last_played_msec.get(sfx_name, -999999))
+	if now_msec - last_msec < cooldown_ms:
+		return
+
+	var priority: int = _get_sfx_priority(sfx_name)
+	var active_count: int = 0
+	var idle_idx: int = -1
+	var steal_idx: int = -1
+	var steal_prio: int = 999
+	var steal_start_msec: int = 2147483647
+
+	for offset: int in range(_players.size()):
+		var idx: int = (_next_player_idx + offset) % _players.size()
+		var p: AudioStreamPlayer = _players[idx]
+		if not is_instance_valid(p):
+			continue
+		if p.playing:
+			active_count += 1
+			var p_prio: int = _player_priorities[idx]
+			var p_start: int = _player_start_msec[idx]
+			if p_prio < steal_prio or (p_prio == steal_prio and p_start < steal_start_msec):
+				steal_prio = p_prio
+				steal_start_msec = p_start
+				steal_idx = idx
+		elif idle_idx < 0:
+			idle_idx = idx
+
+	var chosen_idx: int = -1
+	var projected_active: int = active_count + 1
+	if active_count >= MAX_CONCURRENT_VOICES:
+		if steal_idx >= 0 and steal_prio <= priority:
+			var stolen_player: AudioStreamPlayer = _players[steal_idx]
+			if is_instance_valid(stolen_player):
+				stolen_player.stop()
+			chosen_idx = steal_idx
+			projected_active = active_count
+		else:
+			return
+	elif idle_idx >= 0:
+		chosen_idx = idle_idx
+	elif steal_idx >= 0:
+		var fallback_player: AudioStreamPlayer = _players[steal_idx]
+		if is_instance_valid(fallback_player):
+			fallback_player.stop()
+		chosen_idx = steal_idx
+		projected_active = active_count
+	else:
+		return
+
+	_last_played_msec[sfx_name] = now_msec
+	_next_player_idx = (chosen_idx + 1) % _players.size()
+
+	_player_base_db[chosen_idx] = volume_db
+	_player_start_msec[chosen_idx] = now_msec
+	_player_priorities[chosen_idx] = priority
+
+	var chosen_player: AudioStreamPlayer = _players[chosen_idx]
+	if not is_instance_valid(chosen_player):
+		return
+	chosen_player.stream = stream
+	chosen_player.pitch_scale = randf_range(PITCH_MIN, PITCH_MAX) if randomize_pitch else 1.0
+	chosen_player.volume_db = _compute_ducked_db(volume_db, priority, projected_active)
+	_apply_active_voice_ducking(projected_active, chosen_idx)
+	chosen_player.play()
 
 
 func set_magnet_hum_active(active: bool) -> void:
-	if _magnet_player == null:
+	if _magnet_player == null or not is_instance_valid(_magnet_player):
 		return
 	if active and not _magnet_active:
 		_magnet_active = true
@@ -85,8 +251,57 @@ func set_magnet_hum_active(active: bool) -> void:
 			_magnet_player.stop()
 
 
+func _resolve_stream(sfx_name: String) -> AudioStreamWAV:
+	var key: String = sfx_name
+	if not _streams.has(key):
+		key = str(_SFX_FALLBACKS.get(sfx_name, ""))
+	if key.is_empty() or not _streams.has(key):
+		return null
+	var raw_stream: Variant = _streams[key]
+	if typeof(raw_stream) != TYPE_OBJECT or not is_instance_valid(raw_stream):
+		return null
+	return raw_stream as AudioStreamWAV
+
+
+func _get_sfx_cooldown_ms(sfx_name: String) -> int:
+	if _SFX_COOLDOWNS_MS.has(sfx_name):
+		return int(_SFX_COOLDOWNS_MS[sfx_name])
+	return DEFAULT_SFX_COOLDOWN_MS
+
+
+func _get_sfx_priority(sfx_name: String) -> int:
+	if _SFX_PRIORITY.has(sfx_name):
+		return int(_SFX_PRIORITY[sfx_name])
+	return 1
+
+
+func _compute_ducked_db(base_db: float, priority: int, active_voices: int) -> float:
+	if active_voices < DUCK_VOICE_THRESHOLD:
+		return base_db
+	var excess: int = active_voices - DUCK_VOICE_THRESHOLD + 1
+	var reduction: float = minf(float(excess) * DUCK_STEP_DB, DUCK_MAX_REDUCTION_DB)
+	var priority_scale: float = 1.0
+	if priority >= 3:
+		priority_scale = 0.30
+	elif priority == 2:
+		priority_scale = 0.65
+	return base_db - (reduction * priority_scale)
+
+
+func _apply_active_voice_ducking(active_voices: int, skip_idx: int) -> void:
+	for i: int in range(_players.size()):
+		if i == skip_idx:
+			continue
+		var p: AudioStreamPlayer = _players[i]
+		if not is_instance_valid(p) or not p.playing:
+			continue
+		p.volume_db = _compute_ducked_db(_player_base_db[i], _player_priorities[i], active_voices)
+
+
 func _on_part_attached(_part: Node3D, data: Resource, _sock_idx: int) -> void:
-	var pdata: PartData = data as PartData
+	var pdata: PartData = null
+	if is_instance_valid(data):
+		pdata = data as PartData
 	if pdata != null and pdata.category == PartData.PartCategory.STONE:
 		play_sfx("stone_crash", -5.0)
 	elif pdata != null and pdata.category == PartData.PartCategory.WOOD:
@@ -99,8 +314,10 @@ func _on_shrapnel_fired(_origin: Vector3, _part_count: int) -> void:
 	play_sfx("shrapnel_blast", -1.5)
 
 
-func _on_core_damaged(_cur: float, _max: float, _amt: float) -> void:
+func _on_core_damaged(current_hp: float, max_hp: float, _amt: float) -> void:
 	play_sfx("hit_impact", -2.5)
+	if max_hp > 0.0 and current_hp > 0.0 and (current_hp / max_hp) <= LOW_HP_RATIO_THRESHOLD:
+		play_sfx("low_hp_pulse", -3.5, false)
 
 
 func _on_enemy_killed(_enemy: Node3D, _data: Resource, _pos: Vector3) -> void:
@@ -134,18 +351,27 @@ func _on_mission_completed(_id: int, _title: String, _reward: String) -> void:
 
 
 func _generate_all_streams() -> void:
-	_streams["stone_crash"] = _synth_noise_thump(0.32, 115.0, 42.0, 0.72)
-	_streams["wood_splinter"] = _synth_crackle_snap(0.24, 340.0, 0.65)
-	_streams["iron_clank"] = _synth_metallic_clank(0.28, 520.0, 810.0)
+	_build_sounds()
+
+
+func _build_sounds() -> void:
+	_streams.clear()
+	_streams["stone_crash"] = _synth_noise_thump(0.36, 112.0, 38.0, 0.68, 101)
+	_streams["wood_splinter"] = _synth_crackle_snap(0.27, 290.0, 0.62, 202)
+	_streams["iron_clank"] = _synth_metallic_clank(0.32, 480.0, 745.0)
 	_streams["magnet_hum"] = _synth_magnet_loop(0.60, 110.0, 165.0)
-	_streams["shrapnel_blast"] = _synth_shrapnel_boom(0.45)
-	_streams["hit_impact"] = _synth_noise_thump(0.14, 180.0, 58.0, 0.45)
-	_streams["fire_crackle"] = _synth_crackle_snap(0.35, 920.0, 0.85)
-	_streams["powder_boom"] = _synth_shrapnel_boom(0.58)
-	_streams["boss_horn"] = _synth_war_horn(0.95, 98.0)
-	_streams["synergy_fanfare"] = _synth_fanfare([330.0, 440.0, 554.37, 659.25], 0.55)
-	_streams["mission_victory"] = _synth_fanfare([293.66, 369.99, 440.0, 587.33], 0.78)
-	_streams["ui_click"] = _synth_metallic_clank(0.07, 680.0, 1020.0)
+	_streams["shrapnel_blast"] = _synth_shrapnel_boom(0.48, 303)
+	_streams["hit_impact"] = _synth_noise_thump(0.16, 175.0, 52.0, 0.42, 404)
+	_streams["fire_crackle"] = _synth_crackle_snap(0.38, 760.0, 0.80, 505)
+	_streams["powder_boom"] = _synth_shrapnel_boom(0.64, 606)
+	_streams["boss_horn"] = _synth_war_horn(1.05, 98.0)
+	_streams["synergy_fanfare"] = _synth_fanfare([330.0, 440.0, 554.37, 659.25], 0.62)
+	_streams["mission_victory"] = _synth_fanfare([293.66, 369.99, 440.0, 587.33], 0.86)
+	_streams["ui_click"] = _synth_ui_latch(0.085, 560.0, 840.0)
+	_streams["salvo_fire"] = _synth_salvo_fire(0.34)
+	_streams["nova_blast"] = _synth_nova_blast(0.56)
+	_streams["low_hp_pulse"] = _synth_low_hp_pulse(0.46)
+	_streams["trebuchet_merge"] = _synth_trebuchet_merge(0.72)
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -167,105 +393,318 @@ func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWA
 	return wav
 
 
-func _synth_noise_thump(duration: float, start_freq: float, end_freq: float, noise_mix: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+func _soft_saturate(sample: float, drive: float = 1.25) -> float:
+	return clampf(tanh(sample * drive) * 0.96, -1.0, 1.0)
+
+
+func _envelope_attack_release(sample_idx: int, total_samples: int, attack_sec: float, release_sec: float) -> float:
+	if total_samples <= 1:
+		return 0.0
+	var atk_samples: int = maxi(1, int(attack_sec * float(SAMPLE_RATE)))
+	var rel_samples: int = maxi(1, int(release_sec * float(SAMPLE_RATE)))
+	var atk: float = 1.0
+	if sample_idx < atk_samples:
+		var u: float = clampf(float(sample_idx) / float(atk_samples), 0.0, 1.0)
+		atk = 0.5 - 0.5 * cos(PI * u)
+	var rel: float = 1.0
+	var rem: int = total_samples - 1 - sample_idx
+	if rem < rel_samples:
+		var v: float = clampf(float(rem) / float(rel_samples), 0.0, 1.0)
+		rel = 0.5 - 0.5 * cos(PI * v)
+	return atk * rel
+
+
+func _apply_warm_hall(samples: PackedFloat32Array, wet: float = 0.17, delay_sec: float = 0.022, lp_alpha: float = 0.40, sat_drive: float = 1.15) -> PackedFloat32Array:
+	var n: int = samples.size()
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(n)
+	if n <= 1:
+		return out
+
+	var d1: int = clampi(int(delay_sec * float(SAMPLE_RATE)), 1, maxi(1, n - 1))
+	var d2: int = clampi(int(delay_sec * 1.63 * float(SAMPLE_RATE)), 1, maxi(1, n - 1))
+	var lp_wet: float = 0.0
+	var dc_x: float = 0.0
+	var dc_y: float = 0.0
+
+	for i: int in range(n):
+		var dry: float = samples[i]
+		var tap1: float = out[i - d1] if i >= d1 else 0.0
+		var tap2: float = samples[i - d2] if i >= d2 else 0.0
+		var raw_wet: float = tap1 * 0.46 + tap2 * 0.30
+		lp_wet = lerpf(lp_wet, raw_wet, lp_alpha)
+		var mixed: float = dry * (1.0 - wet * 0.22) + lp_wet * wet
+		var dc_filtered: float = mixed - dc_x + 0.994 * dc_y
+		dc_x = mixed
+		dc_y = dc_filtered
+		var edge_env: float = _envelope_attack_release(i, n, 0.0025, 0.016)
+		out[i] = _soft_saturate(dc_filtered * edge_env, sat_drive)
+	return out
+
+
+func _synth_noise_thump(duration: float, start_freq: float, end_freq: float, noise_mix: float, seed_val: int) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
-	var phase: float = 0.0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var phase_low: float = 0.0
+	var phase_mid: float = 0.0
 	var prev_noise: float = 0.0
+	var lp_noise: float = 0.0
 	for i: int in range(n):
 		var t: float = float(i) / float(n)
-		var env: float = pow(1.0 - t, 1.9)
-		var freq: float = lerpf(start_freq, end_freq, t)
-		phase += (TAU * freq) / float(SAMPLE_RATE)
-		var raw_noise: float = randf_range(-1.0, 1.0)
-		prev_noise = lerpf(prev_noise, raw_noise, 0.25)
-		samples[i] = clampf((sin(phase) * (1.0 - noise_mix) + prev_noise * noise_mix) * env * 0.9, -1.0, 1.0)
-	return _make_wav(samples)
+		var env: float = pow(1.0 - t, 1.85) * _envelope_attack_release(i, n, 0.005, 0.025)
+		var freq: float = lerpf(start_freq, end_freq, pow(t, 0.65))
+		phase_low += (TAU * freq) / float(SAMPLE_RATE)
+		phase_mid += (TAU * freq * 1.92) / float(SAMPLE_RATE)
+		var raw_noise: float = rng.randf_range(-1.0, 1.0)
+		prev_noise = lerpf(prev_noise, raw_noise, 0.24)
+		lp_noise = lerpf(lp_noise, prev_noise, 0.32)
+		var body: float = sin(phase_low) * 0.72 + sin(phase_mid) * 0.28
+		samples[i] = (body * (1.0 - noise_mix) + lp_noise * noise_mix) * env * 0.95
+	return _make_wav(_apply_warm_hall(samples, 0.16, 0.020, 0.38, 1.22))
 
 
-func _synth_crackle_snap(duration: float, center_freq: float, noise_mix: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+func _synth_crackle_snap(duration: float, center_freq: float, noise_mix: float, seed_val: int) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
-	var phase: float = 0.0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var phase_body: float = 0.0
+	var phase_over: float = 0.0
+	var lp_noise: float = 0.0
+	var crack_env: float = 1.0
 	for i: int in range(n):
 		var t: float = float(i) / float(n)
-		var burst: float = 1.0 if ((i % 900) < 220) else 0.35
-		var env: float = pow(1.0 - t, 1.6) * burst
-		phase += (TAU * center_freq) / float(SAMPLE_RATE)
-		var snap: float = sin(phase) * (1.0 - noise_mix) + randf_range(-1.0, 1.0) * noise_mix
-		samples[i] = clampf(snap * env * 0.8, -1.0, 1.0)
-	return _make_wav(samples)
+		if (i % 680) == 0:
+			crack_env = rng.randf_range(0.65, 1.0)
+		else:
+			crack_env = maxf(0.28, crack_env * 0.992)
+		var env: float = pow(1.0 - t, 1.55) * crack_env * _envelope_attack_release(i, n, 0.004, 0.024)
+		var sweep_freq: float = lerpf(center_freq * 1.15, center_freq * 0.55, t)
+		phase_body += (TAU * sweep_freq) / float(SAMPLE_RATE)
+		phase_over += (TAU * sweep_freq * 1.52) / float(SAMPLE_RATE)
+		lp_noise = lerpf(lp_noise, rng.randf_range(-1.0, 1.0), 0.36)
+		var tone: float = sin(phase_body) * 0.66 + sin(phase_over) * 0.34
+		var snap: float = tone * (1.0 - noise_mix) + lp_noise * noise_mix
+		samples[i] = snap * env * 0.90
+	return _make_wav(_apply_warm_hall(samples, 0.15, 0.018, 0.42, 1.15))
 
 
 func _synth_metallic_clank(duration: float, f1: float, f2: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
 	for i: int in range(n):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var env: float = exp(-t * 18.0)
-		var s: float = sin(TAU * f1 * t + sin(TAU * f2 * t) * 1.4) * 0.65 + sin(TAU * (f2 * 1.5) * t) * 0.35
-		samples[i] = clampf(s * env * 0.85, -1.0, 1.0)
-	return _make_wav(samples)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var env: float = exp(-sec * 14.0) * _envelope_attack_release(i, n, 0.0035, 0.030)
+		var low_body: float = sin(TAU * (f1 * 0.5) * sec) * 0.32 * exp(-sec * 9.0)
+		var mod: float = sin(TAU * f2 * sec) * (1.15 * exp(-sec * 18.0))
+		var ring_a: float = sin(TAU * f1 * sec + mod) * 0.52
+		var ring_b: float = sin(TAU * (f2 * 1.47) * sec) * 0.24 * exp(-sec * 20.0)
+		samples[i] = (low_body + ring_a + ring_b) * env * 0.92
+	return _make_wav(_apply_warm_hall(samples, 0.18, 0.021, 0.36, 1.15))
+
+
+func _synth_ui_latch(duration: float, f1: float, f2: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	for i: int in range(n):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var env: float = exp(-sec * 34.0) * _envelope_attack_release(i, n, 0.0025, 0.014)
+		var wood_knock: float = sin(TAU * (f1 * 0.5) * sec) * 0.45
+		var brass_tick: float = sin(TAU * f1 * sec) * 0.35 + sin(TAU * f2 * sec) * 0.20
+		samples[i] = (wood_knock + brass_tick) * env * 0.85
+	return _make_wav(_apply_warm_hall(samples, 0.10, 0.012, 0.45, 1.05))
 
 
 func _synth_magnet_loop(duration: float, f1: float, f2: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
+	var f_sub: float = f1 * 0.5
 	for i: int in range(n):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var pulse: float = 0.72 + 0.28 * sin(TAU * (t / duration) * 2.0)
-		var s: float = (sin(TAU * f1 * t) * 0.6 + sin(TAU * f2 * t) * 0.4) * pulse
-		samples[i] = clampf(s * 0.48, -1.0, 1.0)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var pulse: float = 0.74 + 0.26 * sin(TAU * (sec / duration) * 2.0)
+		var warm_body: float = sin(TAU * f_sub * sec) * 0.32 + sin(TAU * f1 * sec) * 0.46 + sin(TAU * f2 * sec) * 0.22
+		samples[i] = _soft_saturate(warm_body * pulse * 0.52, 1.10)
 	return _make_wav(samples, true)
 
 
-func _synth_shrapnel_boom(duration: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+func _synth_shrapnel_boom(duration: float, seed_val: int) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
-	var phase: float = 0.0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var phase_sub: float = 0.0
+	var phase_mid: float = 0.0
 	var lp: float = 0.0
 	for i: int in range(n):
 		var t: float = float(i) / float(n)
-		var env: float = pow(1.0 - t, 1.5)
-		var freq: float = lerpf(155.0, 34.0, pow(t, 0.6))
-		phase += (TAU * freq) / float(SAMPLE_RATE)
-		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.2)
-		var s: float = tanh(sin(phase) * 1.8 + lp * 1.1)
-		samples[i] = clampf(s * env * 0.92, -1.0, 1.0)
-	return _make_wav(samples)
+		var env: float = pow(1.0 - t, 1.45) * _envelope_attack_release(i, n, 0.005, 0.040)
+		var freq: float = lerpf(148.0, 31.0, pow(t, 0.55))
+		phase_sub += (TAU * freq) / float(SAMPLE_RATE)
+		phase_mid += (TAU * freq * 1.85) / float(SAMPLE_RATE)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.19)
+		var boom: float = sin(phase_sub) * 0.85 + sin(phase_mid) * 0.30 + lp * 0.72
+		samples[i] = boom * env * 0.95
+	return _make_wav(_apply_warm_hall(samples, 0.22, 0.026, 0.34, 1.55))
 
 
 func _synth_war_horn(duration: float, base_freq: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 707
+	var phase: float = 0.0
+	var lp_breath: float = 0.0
 	for i: int in range(n):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var norm: float = t / duration
-		var env: float = minf(norm * 6.0, 1.0) * pow(1.0 - norm, 0.85)
-		var pitch_bend: float = base_freq * (0.94 + 0.06 * minf(norm * 4.0, 1.0))
-		var s: float = sin(TAU * pitch_bend * t) * 0.5 + sin(TAU * pitch_bend * 2.0 * t) * 0.32 + sin(TAU * pitch_bend * 3.0 * t) * 0.18
-		samples[i] = clampf(tanh(s * 1.5) * env * 0.85, -1.0, 1.0)
-	return _make_wav(samples)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var norm: float = clampf(sec / duration, 0.0, 1.0)
+		var env: float = _envelope_attack_release(i, n, 0.055, 0.14) * pow(1.0 - norm * 0.72, 0.75)
+		var vibrato: float = 1.0 + 0.008 * sin(TAU * 5.2 * sec) * smoothstep(0.15, 0.55, norm)
+		var scoop: float = 0.92 + 0.08 * minf(norm * 5.0, 1.0)
+		var inst_freq: float = base_freq * scoop * vibrato
+		phase += (TAU * inst_freq) / float(SAMPLE_RATE)
+		lp_breath = lerpf(lp_breath, rng.randf_range(-1.0, 1.0), 0.14)
+		var breath_env: float = exp(-sec * 8.0) * 0.18
+		var brass: float = sin(phase * 0.5) * 0.20 + sin(phase) * 0.48 + sin(phase * 2.0) * 0.32 + sin(phase * 3.0) * 0.18 + sin(phase * 4.0) * 0.08
+		samples[i] = (brass + lp_breath * breath_env) * env * 0.88
+	return _make_wav(_apply_warm_hall(samples, 0.25, 0.029, 0.36, 1.40))
 
 
 func _synth_fanfare(notes: Array[float], duration: float) -> AudioStreamWAV:
-	var n: int = int(duration * float(SAMPLE_RATE))
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
 	var note_count: int = maxi(notes.size(), 1)
+	var step_sec: float = duration / float(note_count) * 0.78
+
 	for i: int in range(n):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var norm: float = t / duration
-		var idx: int = mini(int(norm * float(note_count)), note_count - 1)
-		var local_t: float = (norm * float(note_count)) - float(idx)
-		var env: float = exp(-local_t * 3.2) * (1.0 - norm * 0.25)
-		var f: float = notes[idx]
-		var s: float = sin(TAU * f * t) * 0.6 + sin(TAU * f * 2.0 * t) * 0.25
-		samples[i] = clampf(s * env * 0.72, -1.0, 1.0)
-	return _make_wav(samples)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var norm: float = clampf(sec / duration, 0.0, 1.0)
+		var mix_val: float = 0.0
+		for idx: int in range(note_count):
+			var start_sec: float = float(idx) * step_sec
+			if sec < start_sec:
+				continue
+			var local_sec: float = sec - start_sec
+			var atk: float = minf(local_sec / 0.016, 1.0)
+			var note_env: float = (0.5 - 0.5 * cos(PI * atk)) * exp(-local_sec * 4.4)
+			var f: float = notes[idx]
+			var tone: float = sin(TAU * f * local_sec) * 0.56 + sin(TAU * f * 2.0 * local_sec) * 0.26 + sin(TAU * f * 1.5 * local_sec) * 0.10
+			mix_val += tone * note_env * 0.55
+		var master_env: float = _envelope_attack_release(i, n, 0.008, 0.09) * (1.0 - norm * 0.15)
+		samples[i] = mix_val * master_env
+	return _make_wav(_apply_warm_hall(samples, 0.24, 0.025, 0.42, 1.18))
+
+
+func _synth_salvo_fire(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 808
+	var lp_air: float = 0.0
+	var burst_offsets: Array[float] = [0.0, 0.042, 0.088]
+	var burst_freqs: Array[float] = [310.0, 355.0, 280.0]
+
+	for i: int in range(n):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		lp_air = lerpf(lp_air, rng.randf_range(-1.0, 1.0), 0.34)
+		var mix_val: float = 0.0
+		for b_idx: int in range(burst_offsets.size()):
+			var dt: float = sec - burst_offsets[b_idx]
+			if dt < 0.0:
+				continue
+			var twang_env: float = minf(dt / 0.003, 1.0) * exp(-dt * 26.0)
+			var f_now: float = lerpf(burst_freqs[b_idx], burst_freqs[b_idx] * 0.48, minf(dt * 8.0, 1.0))
+			var twang: float = sin(TAU * f_now * dt) * 0.55 + sin(TAU * f_now * 2.15 * dt) * 0.25 + lp_air * 0.45
+			mix_val += twang * twang_env * 0.52
+		var tail_whoosh: float = lp_air * exp(-sec * 10.0) * 0.26
+		samples[i] = (mix_val + tail_whoosh) * _envelope_attack_release(i, n, 0.003, 0.035)
+	return _make_wav(_apply_warm_hall(samples, 0.16, 0.019, 0.44, 1.25))
+
+
+func _synth_nova_blast(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 909
+	var phase_bass: float = 0.0
+	var lp_spark: float = 0.0
+
+	for i: int in range(n):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var t: float = float(i) / float(n)
+		var bass_freq: float = lerpf(210.0, 42.0, pow(t, 0.48))
+		phase_bass += (TAU * bass_freq) / float(SAMPLE_RATE)
+		var bass_env: float = pow(1.0 - t, 1.35)
+		var bass: float = (sin(phase_bass) * 0.72 + sin(phase_bass * 0.5) * 0.35) * bass_env
+
+		var chime_env: float = exp(-sec * 9.5)
+		var chime: float = (sin(TAU * 587.33 * sec) * 0.40 + sin(TAU * 880.0 * sec) * 0.32 + sin(TAU * 1174.66 * sec) * 0.22) * chime_env
+
+		lp_spark = lerpf(lp_spark, rng.randf_range(-1.0, 1.0), 0.26)
+		var spark: float = lp_spark * exp(-sec * 7.5) * 0.45
+		samples[i] = (bass * 0.75 + chime * 0.55 + spark) * _envelope_attack_release(i, n, 0.005, 0.055)
+	return _make_wav(_apply_warm_hall(samples, 0.26, 0.027, 0.40, 1.38))
+
+
+func _synth_low_hp_pulse(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var pulse_starts: Array[float] = [0.0, 0.165]
+	var pulse_gains: Array[float] = [0.95, 0.68]
+
+	for i: int in range(n):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var mix_val: float = 0.0
+		for p_idx: int in range(pulse_starts.size()):
+			var dt: float = sec - pulse_starts[p_idx]
+			if dt < 0.0:
+				continue
+			var atk: float = minf(dt / 0.014, 1.0)
+			var p_env: float = (0.5 - 0.5 * cos(PI * atk)) * exp(-dt * 15.0)
+			var f_throb: float = lerpf(64.0, 38.0, minf(dt * 7.0, 1.0))
+			var throb: float = sin(TAU * f_throb * dt) * 0.78 + sin(TAU * 220.0 * dt) * 0.16 * exp(-dt * 22.0)
+			mix_val += throb * p_env * pulse_gains[p_idx]
+		samples[i] = mix_val * _envelope_attack_release(i, n, 0.010, 0.045)
+	return _make_wav(_apply_warm_hall(samples, 0.14, 0.020, 0.30, 1.15))
+
+
+func _synth_trebuchet_merge(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var clank_times: Array[float] = [0.0, 0.095, 0.195]
+	var clank_freqs: Array[float] = [320.0, 410.0, 520.0]
+
+	for i: int in range(n):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var mix_val: float = 0.0
+		for c_idx: int in range(clank_times.size()):
+			var dt: float = sec - clank_times[c_idx]
+			if dt < 0.0:
+				continue
+			var c_env: float = minf(dt / 0.004, 1.0) * exp(-dt * 18.0)
+			var fc: float = clank_freqs[c_idx]
+			var lock_hit: float = sin(TAU * (fc * 0.5) * dt) * 0.45 + sin(TAU * fc * dt + sin(TAU * fc * 1.48 * dt) * 0.9) * 0.55
+			mix_val += lock_hit * c_env * 0.48
+
+		var swell_dt: float = sec - 0.21
+		if swell_dt >= 0.0:
+			var s_atk: float = minf(swell_dt / 0.040, 1.0)
+			var s_env: float = (0.5 - 0.5 * cos(PI * s_atk)) * exp(-swell_dt * 4.2)
+			var chord: float = sin(TAU * 220.0 * swell_dt) * 0.45 + sin(TAU * 330.0 * swell_dt) * 0.32 + sin(TAU * 440.0 * swell_dt) * 0.25
+			mix_val += chord * s_env * 0.68
+
+		samples[i] = mix_val * _envelope_attack_release(i, n, 0.004, 0.075)
+	return _make_wav(_apply_warm_hall(samples, 0.24, 0.025, 0.40, 1.25))

@@ -37,3 +37,8 @@
 | 33/50 | Boss 8 (Feuer-Tribok) Abstands-Salven & Nachladen | `boss_08.tres` + `BossController.gd`: Gespreizte Laufzeit-Telegraphen (7.6m Korridore) & 1.35s Reload-Fenster | `bosses=10`, `log_err=0` | PASS |
 | 34/50 | Boss 9 (Zwillings-Tuerme) Puls-Band & Wut-Eskalation | `boss_09.tres` + `BossController.gd`: Kombiniertes HP-Tracking, Gold-Tether-Puls & 1.72x Enrage bei Partner-Tod | `bosses=10`, `log_err=0` | PASS |
 | 35/50 | Boss 10 (Runen-Titan) 3-Phasen-Choreographie | `boss_10.tres` + `BossController.gd`: Orbit-Slam, Runen-Salven, Phase-3 Enrage-Sprung & Stun-Abbruch | `bosses=10`, `step_ms=0.180`, `log_err=0` | PASS |
+| 36/50 | Direktionaler Trauma-Shake & Hit-Stop-Guard | `JuiceManager.gd`: Quadratische Trauma-Abnahme + `0.30s` Hit-Stop-Cooldown & TimeScale-Reset-Sicherheit | `step_ms=0.185`, `log_err=0` | PASS |
+| 37/50 | Schadenszahlen-Faecher & Treffer-Tiers | `DamageNumber3D.gd`: Anti-Overlap-Ringversatz + 5 visuelle Tiers (Normal/Blocked/Fire/Crit/Synergy) | `bosses=10`, `log_err=0` | PASS |
+| 38/50 | Materialspezifische Splitter & Dual-Torus-Schockwellen | `VisualBuilder.gd`: Holzsplitter, Steinkeile, Metallfunken, Glut-Burst & weiche Dual-Ring-Schockwellen | `camps=10`, `log_err=0` | PASS |
+| 39/50 | Warme PCM-Huellkurven & Polyphonie-Limiter | `SoundManager.gd`: Cosine-Attack/Release, Warm-Hall-DSP, `8`-Stimmen-Limiter & Prioritaets-Ducking | `log_err=0`, `log_warn=0` | PASS |
+| 40/50 | Neue Salvo-/Nova-/LowHP-/Tribok-Sounds | `SoundManager.gd`: Neue prozedurale Cues (`salvo_fire`, `nova_blast`, `low_hp_pulse`, `trebuchet_merge`) | `shrapnel=2`, `synergies=3`, `log_err=0` | PASS |

@@ -29,6 +29,25 @@ static var _warm_window_mat: StandardMaterial3D = null
 static var _core_beacon_mat: StandardMaterial3D = null
 static var _steel_edge_mat: StandardMaterial3D = null
 
+static var _debris_wood_mesh: BoxMesh = null
+static var _debris_stone_mesh: PrismMesh = null
+static var _debris_metal_mesh: BoxMesh = null
+static var _debris_generic_mesh: BoxMesh = null
+static var _debris_scale_curve: Curve = null
+
+static var _burst_spark_mesh: BoxMesh = null
+static var _burst_ember_mesh: SphereMesh = null
+static var _burst_dust_mesh: BoxMesh = null
+static var _burst_spark_scale_curve: Curve = null
+static var _burst_ember_scale_curve: Curve = null
+static var _burst_dust_scale_curve: Curve = null
+static var _burst_spark_mat: StandardMaterial3D = null
+static var _burst_dust_mat: StandardMaterial3D = null
+static var _burst_gradient_cache: Dictionary = {}
+
+static var _shockwave_outer_mesh: TorusMesh = null
+static var _shockwave_inner_mesh: TorusMesh = null
+
 
 static func make_material(
 	color: Color,
@@ -1093,6 +1112,196 @@ static func build_boss_visual(parent: Node3D, data: BossData) -> Dictionary:
 	return result
 
 
+static func _make_scale_curve(points: Array[Vector2]) -> Curve:
+	var curve: Curve = Curve.new()
+	for pt: Vector2 in points:
+		curve.add_point(pt)
+	return curve
+
+
+static func _get_debris_scale_curve() -> Curve:
+	if _debris_scale_curve == null:
+		var pts: Array[Vector2] = [
+			Vector2(0.0, 0.55),
+			Vector2(0.08, 1.0),
+			Vector2(0.68, 0.86),
+			Vector2(1.0, 0.0)
+		]
+		_debris_scale_curve = _make_scale_curve(pts)
+	return _debris_scale_curve
+
+
+static func _get_debris_profile(mat_type: MedievalMaterials.MatType) -> int:
+	match mat_type:
+		MedievalMaterials.MatType.DARK_OAK, MedievalMaterials.MatType.LIGHT_TIMBER, MedievalMaterials.MatType.THATCH_ROOF, MedievalMaterials.MatType.GOLDEN_WHEAT:
+			return 0
+		MedievalMaterials.MatType.WEATHERED_STONE, MedievalMaterials.MatType.COBBLESTONE, MedievalMaterials.MatType.SLATE_ROOF, MedievalMaterials.MatType.PLASTER_HALF_TIMBER, MedievalMaterials.MatType.MUD_ROAD, MedievalMaterials.MatType.MOSS_GROUND:
+			return 1
+		MedievalMaterials.MatType.FORGED_IRON, MedievalMaterials.MatType.BURNISHED_GOLD:
+			return 2
+		_:
+			return 3
+
+
+static func _get_debris_mesh(profile: int) -> Mesh:
+	match profile:
+		0:
+			if _debris_wood_mesh == null:
+				_debris_wood_mesh = _box(Vector3(0.36, 0.24, 1.75))
+			return _debris_wood_mesh
+		1:
+			if _debris_stone_mesh == null:
+				_debris_stone_mesh = _prism(Vector3(1.05, 0.78, 0.92))
+			return _debris_stone_mesh
+		2:
+			if _debris_metal_mesh == null:
+				_debris_metal_mesh = _box(Vector3(0.54, 0.24, 1.35))
+			return _debris_metal_mesh
+		_:
+			if _debris_generic_mesh == null:
+				_debris_generic_mesh = _box(Vector3(0.95, 0.6, 1.2))
+			return _debris_generic_mesh
+
+
+static func _get_burst_profile(color: Color) -> int:
+	if color.r >= 0.85 and color.g >= 0.20 and color.g <= 0.62 and color.b <= 0.32:
+		return 0
+	if color.s >= 0.42 and color.v >= 0.74:
+		return 1
+	return 2
+
+
+static func _get_burst_mesh(profile: int) -> Mesh:
+	match profile:
+		0:
+			if _burst_ember_mesh == null:
+				_burst_ember_mesh = _sphere(0.55, 6, 3)
+			return _burst_ember_mesh
+		1:
+			if _burst_spark_mesh == null:
+				_burst_spark_mesh = _box(Vector3(0.42, 1.55, 0.42))
+			return _burst_spark_mesh
+		_:
+			if _burst_dust_mesh == null:
+				_burst_dust_mesh = _box(Vector3(1.0, 0.85, 1.0))
+			return _burst_dust_mesh
+
+
+static func _get_burst_scale_curve(profile: int) -> Curve:
+	match profile:
+		0:
+			if _burst_ember_scale_curve == null:
+				var ember_pts: Array[Vector2] = [
+					Vector2(0.0, 0.50),
+					Vector2(0.16, 1.15),
+					Vector2(0.65, 0.85),
+					Vector2(1.0, 0.0)
+				]
+				_burst_ember_scale_curve = _make_scale_curve(ember_pts)
+			return _burst_ember_scale_curve
+		1:
+			if _burst_spark_scale_curve == null:
+				var spark_pts: Array[Vector2] = [
+					Vector2(0.0, 0.55),
+					Vector2(0.10, 1.05),
+					Vector2(0.55, 0.70),
+					Vector2(1.0, 0.0)
+				]
+				_burst_spark_scale_curve = _make_scale_curve(spark_pts)
+			return _burst_spark_scale_curve
+		_:
+			if _burst_dust_scale_curve == null:
+				var dust_pts: Array[Vector2] = [
+					Vector2(0.0, 0.45),
+					Vector2(0.14, 1.05),
+					Vector2(0.62, 0.80),
+					Vector2(1.0, 0.0)
+				]
+				_burst_dust_scale_curve = _make_scale_curve(dust_pts)
+			return _burst_dust_scale_curve
+
+
+static func _get_burst_material(is_emissive: bool) -> StandardMaterial3D:
+	if is_emissive:
+		if _burst_spark_mat == null:
+			_burst_spark_mat = StandardMaterial3D.new()
+			_burst_spark_mat.albedo_color = Color(1.45, 1.45, 1.45, 1.0)
+			_burst_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_burst_spark_mat.vertex_color_use_as_albedo = true
+			_burst_spark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		return _burst_spark_mat
+	if _burst_dust_mat == null:
+		_burst_dust_mat = StandardMaterial3D.new()
+		_burst_dust_mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+		_burst_dust_mat.roughness = 0.78
+		_burst_dust_mat.metallic = 0.05
+		_burst_dust_mat.vertex_color_use_as_albedo = true
+		_burst_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _burst_dust_mat
+
+
+static func _get_burst_gradient(profile: int, color: Color) -> Gradient:
+	var key: String = "%d_%s" % [profile, color.to_html(true)]
+	if _burst_gradient_cache.has(key):
+		var raw_grad: Variant = _burst_gradient_cache[key]
+		if is_instance_valid(raw_grad):
+			var cached_grad: Gradient = raw_grad as Gradient
+			if cached_grad != null:
+				return cached_grad
+	if _burst_gradient_cache.size() >= 128:
+		_burst_gradient_cache.clear()
+	var grad: Gradient = Gradient.new()
+	var base: Color = Color(color.r, color.g, color.b, 1.0)
+	match profile:
+		0:
+			grad.offsets = PackedFloat32Array([0.0, 0.24, 0.72, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 0.94, 0.62, 1.0),
+				base,
+				Color(base.r * 0.85, base.g * 0.35, 0.04, 0.72),
+				Color(0.25, 0.05, 0.02, 0.0)
+			])
+		1:
+			grad.offsets = PackedFloat32Array([0.0, 0.20, 0.74, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 0.98, 0.92, 1.0),
+				base,
+				Color(base.r, base.g, base.b, 0.68),
+				Color(base.r * 0.6, base.g * 0.6, base.b * 0.6, 0.0)
+			])
+		_:
+			var bright: Color = base.lightened(0.22)
+			grad.offsets = PackedFloat32Array([0.0, 0.24, 0.74, 1.0])
+			grad.colors = PackedColorArray([
+				Color(bright.r, bright.g, bright.b, 1.0),
+				base,
+				Color(base.r * 0.82, base.g * 0.82, base.b * 0.82, 0.65),
+				Color(base.r * 0.6, base.g * 0.6, base.b * 0.6, 0.0)
+			])
+	_burst_gradient_cache[key] = grad
+	return grad
+
+
+static func _get_shockwave_outer_mesh() -> TorusMesh:
+	if _shockwave_outer_mesh == null:
+		_shockwave_outer_mesh = TorusMesh.new()
+		_shockwave_outer_mesh.outer_radius = 1.0
+		_shockwave_outer_mesh.inner_radius = 0.86
+		_shockwave_outer_mesh.rings = 32
+		_shockwave_outer_mesh.ring_segments = 10
+	return _shockwave_outer_mesh
+
+
+static func _get_shockwave_inner_mesh() -> TorusMesh:
+	if _shockwave_inner_mesh == null:
+		_shockwave_inner_mesh = TorusMesh.new()
+		_shockwave_inner_mesh.outer_radius = 1.0
+		_shockwave_inner_mesh.inner_radius = 0.93
+		_shockwave_inner_mesh.rings = 28
+		_shockwave_inner_mesh.ring_segments = 8
+	return _shockwave_inner_mesh
+
+
 static func spawn_debris_chunks(
 	parent: Node,
 	world_pos: Vector3,
@@ -1102,30 +1311,72 @@ static func spawn_debris_chunks(
 ) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	var profile: int = _get_debris_profile(mat_type)
 	var particles: CPUParticles3D = CPUParticles3D.new()
-	particles.amount = amount
-	particles.lifetime = 0.75
+	particles.amount = maxi(1, amount)
 	particles.one_shot = true
-	particles.explosiveness = 0.92
-	particles.emitting = true
+	particles.explosiveness = 0.94
 	particles.direction = Vector3(0.0, 1.0, 0.0)
-	particles.spread = 80.0
-	particles.initial_velocity_min = speed * 0.5
-	particles.initial_velocity_max = speed * 1.25
-	particles.angular_velocity_min = -320.0
-	particles.angular_velocity_max = 320.0
-	particles.gravity = Vector3(0.0, -20.0, 0.0)
-	particles.scale_amount_min = 0.16
-	particles.scale_amount_max = 0.34
+	particles.angle_min = -180.0
+	particles.angle_max = 180.0
+	particles.scale_amount_curve = _get_debris_scale_curve()
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.mesh = _get_debris_mesh(profile)
+	particles.material_override = MedievalMaterials.get_material(mat_type)
 
-	var mesh: BoxMesh = BoxMesh.new()
-	mesh.size = Vector3(1.0, 0.65, 1.3)
-	particles.mesh = mesh
-	mesh.material = MedievalMaterials.get_material(mat_type)
+	match profile:
+		0:
+			particles.lifetime = 0.82
+			particles.spread = 86.0
+			particles.initial_velocity_min = speed * 0.52
+			particles.initial_velocity_max = speed * 1.32
+			particles.angular_velocity_min = -480.0
+			particles.angular_velocity_max = 480.0
+			particles.damping_min = 1.4
+			particles.damping_max = 3.0
+			particles.gravity = Vector3(0.0, -17.5, 0.0)
+			particles.scale_amount_min = 0.16
+			particles.scale_amount_max = 0.36
+		1:
+			particles.lifetime = 0.74
+			particles.spread = 76.0
+			particles.initial_velocity_min = speed * 0.45
+			particles.initial_velocity_max = speed * 1.18
+			particles.angular_velocity_min = -340.0
+			particles.angular_velocity_max = 340.0
+			particles.damping_min = 0.8
+			particles.damping_max = 1.8
+			particles.gravity = Vector3(0.0, -24.0, 0.0)
+			particles.scale_amount_min = 0.15
+			particles.scale_amount_max = 0.34
+		2:
+			particles.lifetime = 0.68
+			particles.spread = 92.0
+			particles.initial_velocity_min = speed * 0.62
+			particles.initial_velocity_max = speed * 1.38
+			particles.angular_velocity_min = -540.0
+			particles.angular_velocity_max = 540.0
+			particles.damping_min = 0.6
+			particles.damping_max = 1.4
+			particles.gravity = Vector3(0.0, -25.0, 0.0)
+			particles.scale_amount_min = 0.14
+			particles.scale_amount_max = 0.30
+		_:
+			particles.lifetime = 0.75
+			particles.spread = 80.0
+			particles.initial_velocity_min = speed * 0.50
+			particles.initial_velocity_max = speed * 1.25
+			particles.angular_velocity_min = -320.0
+			particles.angular_velocity_max = 320.0
+			particles.damping_min = 1.0
+			particles.damping_max = 2.2
+			particles.gravity = Vector3(0.0, -20.0, 0.0)
+			particles.scale_amount_min = 0.16
+			particles.scale_amount_max = 0.34
 
 	parent.add_child(particles)
 	particles.global_position = world_pos
+	particles.emitting = true
 	particles.finished.connect(particles.queue_free)
 
 
@@ -1139,29 +1390,61 @@ static func spawn_burst_particles(
 ) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	var profile: int = _get_burst_profile(color)
+	var is_emissive: bool = (profile == 0 or profile == 1)
 	var particles: CPUParticles3D = CPUParticles3D.new()
-	particles.amount = amount
-	particles.lifetime = 0.55
+	particles.amount = maxi(1, amount)
 	particles.one_shot = true
-	particles.explosiveness = 0.92
-	particles.emitting = true
+	particles.explosiveness = 0.94
 	particles.direction = Vector3(0.0, 1.0, 0.0)
-	particles.spread = 85.0
-	particles.initial_velocity_min = speed * 0.55
-	particles.initial_velocity_max = speed * 1.15
-	particles.gravity = Vector3(0.0, -18.0, 0.0)
-	particles.scale_amount_min = scale_size * 0.6
-	particles.scale_amount_max = scale_size * 1.35
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.mesh = _get_burst_mesh(profile)
+	particles.material_override = _get_burst_material(is_emissive)
+	particles.scale_amount_curve = _get_burst_scale_curve(profile)
+	particles.color_ramp = _get_burst_gradient(profile, color)
 
-	var mesh: BoxMesh = BoxMesh.new()
-	mesh.size = Vector3(1.0, 1.0, 1.0)
-	particles.mesh = mesh
-	var mat: StandardMaterial3D = make_material(color, 0.65, 0.0, 0.6)
-	mesh.material = mat
+	match profile:
+		0:
+			particles.lifetime = 0.64
+			particles.spread = 92.0
+			particles.initial_velocity_min = speed * 0.48
+			particles.initial_velocity_max = speed * 1.18
+			particles.damping_min = 2.2
+			particles.damping_max = 4.6
+			particles.gravity = Vector3(0.0, -7.5, 0.0)
+			particles.angular_velocity_min = -240.0
+			particles.angular_velocity_max = 240.0
+			particles.scale_amount_min = scale_size * 0.55
+			particles.scale_amount_max = scale_size * 1.30
+		1:
+			particles.particle_flag_align_y = true
+			particles.lifetime = 0.46
+			particles.spread = 104.0
+			particles.initial_velocity_min = speed * 0.65
+			particles.initial_velocity_max = speed * 1.40
+			particles.damping_min = 2.8
+			particles.damping_max = 5.4
+			particles.gravity = Vector3(0.0, -14.5, 0.0)
+			particles.scale_amount_min = scale_size * 0.50
+			particles.scale_amount_max = scale_size * 1.25
+		_:
+			particles.lifetime = 0.56
+			particles.spread = 86.0
+			particles.initial_velocity_min = speed * 0.48
+			particles.initial_velocity_max = speed * 1.15
+			particles.damping_min = 1.6
+			particles.damping_max = 3.2
+			particles.gravity = Vector3(0.0, -16.5, 0.0)
+			particles.angle_min = -180.0
+			particles.angle_max = 180.0
+			particles.angular_velocity_min = -280.0
+			particles.angular_velocity_max = 280.0
+			particles.scale_amount_min = scale_size * 0.58
+			particles.scale_amount_max = scale_size * 1.35
 
 	parent.add_child(particles)
 	particles.global_position = world_pos
+	particles.emitting = true
 	particles.finished.connect(particles.queue_free)
 
 
@@ -1174,21 +1457,39 @@ static func spawn_shockwave_ring(
 ) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
-	var ring: MeshInstance3D = MeshInstance3D.new()
-	var cyl: CylinderMesh = _cyl(1.0, 1.0, 0.14, 28)
-	var mat: StandardMaterial3D = make_material(color, 2.0, 0.0, 0.4, 0.72)
-	ring.mesh = cyl
-	ring.material_override = mat
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(ring)
-	ring.global_position = Vector3(world_pos.x, world_pos.y + 0.16, world_pos.z)
-	ring.scale = Vector3(0.4, 1.0, 0.4)
+	var safe_radius: float = maxf(max_radius, 0.5)
+	var safe_duration: float = maxf(duration, 0.05)
 
-	var tween: Tween = ring.create_tween()
+	var outer_ring: MeshInstance3D = MeshInstance3D.new()
+	var outer_mat: StandardMaterial3D = make_material(color, 2.2, 0.0, 0.35, 0.82)
+	outer_ring.mesh = _get_shockwave_outer_mesh()
+	outer_ring.material_override = outer_mat
+	outer_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var inner_ring: MeshInstance3D = MeshInstance3D.new()
+	var bevel_color: Color = color.lerp(Color(1.0, 0.98, 0.94, 1.0), 0.52)
+	var inner_mat: StandardMaterial3D = make_material(bevel_color, 3.0, 0.0, 0.25, 0.90)
+	inner_ring.mesh = _get_shockwave_inner_mesh()
+	inner_ring.material_override = inner_mat
+	inner_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inner_ring.position = Vector3(0.0, 0.03, 0.0)
+	inner_ring.scale = Vector3(0.58, 1.25, 0.58)
+	outer_ring.add_child(inner_ring)
+
+	parent.add_child(outer_ring)
+	outer_ring.global_position = Vector3(world_pos.x, world_pos.y + 0.16, world_pos.z)
+	outer_ring.scale = Vector3(0.32, 1.40, 0.32)
+
+	var inner_dur: float = safe_duration * 0.85
+	var tween: Tween = outer_ring.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(ring, "scale", Vector3(max_radius, 1.0, max_radius), duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(mat, "albedo_color:a", 0.0, duration).set_ease(Tween.EASE_IN)
-	tween.chain().tween_callback(ring.queue_free)
+	tween.tween_property(outer_ring, "scale", Vector3(safe_radius, 0.32, safe_radius), safe_duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(outer_mat, "albedo_color:a", 0.0, safe_duration).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(outer_mat, "emission_energy_multiplier", 0.0, safe_duration).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(inner_ring, "scale", Vector3(0.92, 0.35, 0.92), inner_dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+	tween.tween_property(inner_mat, "albedo_color:a", 0.0, inner_dur).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(inner_mat, "emission_energy_multiplier", 0.0, inner_dur).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.chain().tween_callback(outer_ring.queue_free)
 
 
 static func flash_node_meshes(root: Node3D, duration: float = 0.08) -> void:
