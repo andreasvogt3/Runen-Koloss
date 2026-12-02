@@ -9,3 +9,4 @@
 | 05/50 | AutoPlaytest Erweiterung (Phase 1 Ende) | `tests/AutoPlaytest.gd`: Boss-Schadenstests (10/10), Synergie-Checks (3/3), Savegame-Roundtrip | `missions=10`, `bosses_dmg=10`, `synergies=3`, `save=true`, `stuck=4`, `step_ms=0.095`, `log_err=0` | PASS (Phase 1 Pushed) |
 | 06/50 | Masse-vs-Agilitaets-Kurve | `CoreController.gd`: `BASE_MAX_SPEED=14.4`, `MIN_SPEED_RATIO=0.36`, `MASS_PENALTY=0.30` + Kurven-Assist | `parts=12`, `stuck=2`, `step_ms=0.075`, `log_err=0` | PASS |
 | 07/50 | Kern-Roll, Neigung & Squash-Stretch | `CoreController.gd`: Geschwindigkeits-Banking auf Socket-Ring + Aufprall-Squash-and-Stretch | `parts=11`, `stuck=5`, `step_ms=0.078`, `log_err=0` | PASS |
+| 08/50 | Magnet-Sog & Spiral-Flugbahn | `BasePart.gd`: Spiral-Tangente + Hoehen-Bogen ueber Hindernisse beim Einsaugen | `parts=12`, `stuck=2`, `step_ms=0.087`, `log_err=0` | PASS |

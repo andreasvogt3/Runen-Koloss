@@ -13,9 +13,9 @@ const LAYER_ENEMY_PROJECTILES: int = 64
 
 const LOOSE_GROUND_Y: float = 0.48
 const LOOSE_FRICTION: float = 5.5
-const PULL_ACCEL: float = 58.0
-const PULL_MAX_SPEED: float = 30.0
-const SNAP_DISTANCE: float = 0.62
+const PULL_ACCEL: float = 66.0
+const PULL_MAX_SPEED: float = 32.0
+const SNAP_DISTANCE: float = 0.72
 const RAM_COOLDOWN: float = 0.35
 const RAM_MIN_SPEED: float = 1.4
 const BURN_DPS: float = 2.8
@@ -369,8 +369,15 @@ func _process_pulling(delta: float) -> void:
 			cancel_pull_to_loose()
 		return
 
-	global_position += to_target.normalized() * _pull_speed * delta
-	visual_root.rotate_y(delta * 6.0)
+	var dir: Vector3 = to_target.normalized()
+	var swirl_strength: float = clampf((dist - 1.4) / 6.0, 0.0, 0.42)
+	var tangent: Vector3 = Vector3(-dir.z, 0.0, dir.x)
+	var desired_pos: Vector3 = global_position + (dir + tangent * swirl_strength).normalized() * _pull_speed * delta
+	var ground_y: float = MedievalLevelBuilder.get_ground_y(get_tree(), desired_pos.x, desired_pos.z)
+	var arc_lift: float = clampf((dist - 0.8) * 0.22, 0.0, 1.45)
+	desired_pos.y = maxf(lerpf(global_position.y, target_pos.y + arc_lift, minf(delta * 12.0, 1.0)), ground_y + 0.45)
+	global_position = desired_pos
+	visual_root.rotate_y(delta * 7.5)
 	if _pull_tether != null and is_instance_valid(_pull_tether) and dist > 0.15:
 		_pull_tether.visible = true
 		_pull_tether.global_position = (global_position + target_pos) * 0.5
