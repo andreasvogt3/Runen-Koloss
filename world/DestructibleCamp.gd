@@ -124,6 +124,9 @@ const STAGE_1_SINK_Y: float = -0.08
 const STAGE_2_SINK_Y: float = -0.18
 const STAGE_1_TILT_DEG: float = 5.0
 const STAGE_2_TILT_DEG: float = 11.0
+const DOMINO_COLLAPSE_RADIUS: float = 7.5
+const DOMINO_CAMP_DAMAGE: float = 55.0
+const DOMINO_ENEMY_DAMAGE: float = 42.0
 
 @export var structure_type: StructureType = StructureType.TENT_CAMP
 @export var max_hp: float = 48.0
@@ -147,6 +150,7 @@ var _shudder_tween: Tween = null
 var _flash_gen: int = 0
 var _critical_smoke: CPUParticles3D = null
 var _critical_embers: CPUParticles3D = null
+var _chimney_smoke: CPUParticles3D = null
 
 
 func configure_structure(stype: StructureType) -> void:
@@ -171,6 +175,7 @@ func _apply_structure_setup() -> void:
 	_flash_gen = 0
 	_critical_smoke = null
 	_critical_embers = null
+	_chimney_smoke = null
 	_mesh_entries.clear()
 	if _shudder_tween != null and is_instance_valid(_shudder_tween):
 		_shudder_tween.kill()
@@ -254,6 +259,8 @@ func _apply_structure_setup() -> void:
 	_structure_height = box_size.y
 	_current_hp = max_hp
 	_collect_mesh_entries(visual_root)
+	if structure_type == StructureType.HALF_TIMBER_HOUSE or structure_type == StructureType.BARN or structure_type == StructureType.WINDMILL:
+		_attach_chimney_smoke()
 	if collision_shape != null:
 		var box: BoxShape3D = BoxShape3D.new()
 		box.size = box_size
@@ -537,7 +544,36 @@ func _attach_critical_smoke_fx() -> void:
 		_critical_embers = embers
 
 
-func _destroy_camp() -> void:
+func _attach_chimney_smoke() -> void:
+	if not is_instance_valid(visual_root):
+		return
+	var smoke: CPUParticles3D = CPUParticles3D.new()
+	smoke.name = "ChimneySmokeFX"
+	smoke.amount = 4
+	smoke.lifetime = 2.0
+	smoke.emitting = true
+	smoke.direction = Vector3(0.18, 1.0, 0.10)
+	smoke.spread = 14.0
+	smoke.initial_velocity_min = 0.7
+	smoke.initial_velocity_max = 1.25
+	smoke.gravity = Vector3(0.0, 0.35, 0.0)
+	smoke.scale_amount_min = 0.22
+	smoke.scale_amount_max = 0.42
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var puff_mesh: SphereMesh = SphereMesh.new()
+	puff_mesh.radius = 0.42
+	puff_mesh.height = 0.84
+	puff_mesh.radial_segments = 5
+	puff_mesh.rings = 3
+	var mat: StandardMaterial3D = VisualBuilder.make_material(Color(0.76, 0.75, 0.72, 0.36), 0.0, 0.0, 1.0, 0.36)
+	puff_mesh.material = mat
+	smoke.mesh = puff_mesh
+	smoke.position = Vector3(0.45, _structure_height + 0.15, -0.25)
+	visual_root.add_child(smoke)
+	_chimney_smoke = smoke
+
+
+func _destroy_camp(domino_depth: int = 0) -> void:
 	if _is_destroyed:
 		return
 	_is_destroyed = true
@@ -550,8 +586,18 @@ func _destroy_camp() -> void:
 	else:
 		VisualBuilder.spawn_burst_particles(fx_parent, pos, VisualBuilder.COL_CRIMSON, 10, 7.0, 0.22)
 
+	if is_instance_valid(fx_parent):
+		var rubble: Node3D = Node3D.new()
+		rubble.name = "RubbleMound"
+		fx_parent.add_child(rubble)
+		rubble.global_position = Vector3(global_position.x, MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z), global_position.z)
+		VisualBuilder.build_rubble_mound(rubble, _is_stone_heavy)
+
 	EventBus.request_hit_stop.emit(0.04)
 	EventBus.request_screen_shake.emit(0.38, 0.22)
+
+	if domino_depth < 2:
+		_trigger_domino_collapse(fx_parent, domino_depth + 1)
 
 	var drop_pool: Array[String] = _get_themed_drop_pool()
 	for i: int in range(parts_to_drop):
@@ -569,6 +615,32 @@ func _destroy_camp() -> void:
 
 	EventBus.camp_destroyed.emit(global_position)
 	queue_free()
+
+
+func _trigger_domino_collapse(fx_parent: Node, next_depth: int) -> void:
+	VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, DOMINO_COLLAPSE_RADIUS, Color(0.95, 0.62, 0.28, 1.0), 0.35)
+	var rad_sq: float = DOMINO_COLLAPSE_RADIUS * DOMINO_COLLAPSE_RADIUS
+	for node: Node in get_tree().get_nodes_in_group("destructible_camps"):
+		if node == self or not is_instance_valid(node):
+			continue
+		if node is DestructibleCamp:
+			var other_camp: DestructibleCamp = node as DestructibleCamp
+			if other_camp._is_destroyed:
+				continue
+			var dsq: float = other_camp.global_position.distance_squared_to(global_position)
+			if dsq <= rad_sq:
+				if other_camp._current_hp <= DOMINO_CAMP_DAMAGE:
+					other_camp._destroy_camp(next_depth)
+				else:
+					other_camp.take_damage(DOMINO_CAMP_DAMAGE)
+	for en: Node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(en):
+			continue
+		var enemy_node: Node3D = en as Node3D
+		if enemy_node != null and enemy_node.global_position.distance_squared_to(global_position) <= rad_sq and enemy_node.has_method("take_damage"):
+			var kb_dir: Vector3 = Vector3(enemy_node.global_position.x - global_position.x, 0.0, enemy_node.global_position.z - global_position.z)
+			kb_dir = kb_dir.normalized() if kb_dir.length_squared() > 0.01 else Vector3.FORWARD
+			enemy_node.call("take_damage", DOMINO_ENEMY_DAMAGE, kb_dir * 12.0, false)
 
 
 func _pick_drop_path(drop_index: int, drop_pool: Array[String]) -> String:

@@ -25,9 +25,13 @@ enum MatType {
 }
 
 const TEX_SIZE: int = 256
+const WATER_SHADER_PATH: String = "res://shaders/medieval_water.gdshader"
+const BANNER_SHADER_PATH: String = "res://shaders/banner_wave.gdshader"
+const RUNE_SHADER_PATH: String = "res://shaders/rune_energy.gdshader"
 
 static var _cache: Dictionary = {}
 static var _tinted_cache: Dictionary = {}
+static var _shader_cache: Dictionary = {}
 
 
 static func get_material(mat_type: MatType) -> StandardMaterial3D:
@@ -70,6 +74,60 @@ static func make_tinted_pbr(mat_type: MatType, tint: Color, emission_strength: f
 static func clear_cache() -> void:
 	_cache.clear()
 	_tinted_cache.clear()
+	_shader_cache.clear()
+
+
+static func get_water_shader_material() -> ShaderMaterial:
+	var key: String = "water"
+	if _shader_cache.has(key):
+		var raw: Variant = _shader_cache[key]
+		if is_instance_valid(raw):
+			var cached: ShaderMaterial = raw as ShaderMaterial
+			if cached != null:
+				return cached
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var sh: Resource = load(WATER_SHADER_PATH)
+	if is_instance_valid(sh) and sh is Shader:
+		mat.shader = sh as Shader
+	_shader_cache[key] = mat
+	return mat
+
+
+static func get_banner_shader_material(cloth_col: Color, trim_col: Color = Color.GOLD) -> ShaderMaterial:
+	var key: String = "banner_%s_%s" % [cloth_col.to_html(false), trim_col.to_html(false)]
+	if _shader_cache.has(key):
+		var raw: Variant = _shader_cache[key]
+		if is_instance_valid(raw):
+			var cached: ShaderMaterial = raw as ShaderMaterial
+			if cached != null:
+				return cached
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var sh: Resource = load(BANNER_SHADER_PATH)
+	if is_instance_valid(sh) and sh is Shader:
+		mat.shader = sh as Shader
+		mat.set_shader_parameter("cloth_color", Vector3(cloth_col.r, cloth_col.g, cloth_col.b))
+		mat.set_shader_parameter("trim_color", Vector3(trim_col.r, trim_col.g, trim_col.b))
+	_shader_cache[key] = mat
+	return mat
+
+
+static func get_rune_shader_material(core_col: Color = Color.DODGER_BLUE, rim_col: Color = Color.CYAN, emission_power: float = 2.6) -> ShaderMaterial:
+	var key: String = "rune_%s_%s_%.2f" % [core_col.to_html(false), rim_col.to_html(false), emission_power]
+	if _shader_cache.has(key):
+		var raw: Variant = _shader_cache[key]
+		if is_instance_valid(raw):
+			var cached: ShaderMaterial = raw as ShaderMaterial
+			if cached != null:
+				return cached
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var sh: Resource = load(RUNE_SHADER_PATH)
+	if is_instance_valid(sh) and sh is Shader:
+		mat.shader = sh as Shader
+		mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
+		mat.set_shader_parameter("rim_color", Vector3(rim_col.r, rim_col.g, rim_col.b))
+		mat.set_shader_parameter("emission_power", emission_power)
+	_shader_cache[key] = mat
+	return mat
 
 
 static func _build_material(mat_type: MatType) -> StandardMaterial3D:

@@ -131,14 +131,22 @@ static func apply_lighting_preset(world_env: WorldEnvironment, sun: DirectionalL
 	env.glow_enabled = true
 	env.glow_normalized = true
 	env.glow_hdr_threshold = 1.05
-	env.glow_intensity = 0.46
-	env.glow_bloom = 0.12
+	env.glow_intensity = 0.48
+	env.glow_bloom = 0.14
 
-	# Depth-Nebel schont die zentrale Kampfarena (Kamera-Abstand ~25-34 m) und rahmt den Horizont ein
+	# Dezentes SSAO & Biome Color-Grading fuer plastische Tiefe auf 320m Welten
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.15
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.10
+
+	# Ferner Depth-Nebel fuer 320m Schlachtfelder: zentrale Aktion bleibt gestochen scharf
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_sky_affect = 0.22
-	env.fog_depth_curve = 1.15
+	env.fog_sky_affect = 0.20
+	env.fog_depth_curve = 1.12
 
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.25
@@ -157,40 +165,41 @@ static func apply_lighting_preset(world_env: WorldEnvironment, sun: DirectionalL
 			env.ambient_light_energy = 0.56
 			env.glow_intensity = 0.42
 			env.fog_light_color = Color(0.76, 0.84, 0.88, 1.0)
-			env.fog_depth_begin = 44.0
-			env.fog_depth_end = 135.0
-			env.fog_density = 0.42
+			env.fog_depth_begin = 92.0
+			env.fog_depth_end = 275.0
+			env.fog_density = 0.34
 
 		LightingPreset.OVERCAST_MIST:
 			sky_mat.sky_top_color = Color(0.30, 0.36, 0.43, 1.0)
 			sky_mat.sky_horizon_color = Color(0.58, 0.63, 0.66, 1.0)
 			sky_mat.ground_horizon_color = Color(0.28, 0.35, 0.31, 1.0)
 			sun.light_color = Color(0.86, 0.91, 0.97, 1.0)
-			sun.light_energy = 1.08
+			sun.light_energy = 1.12
 			sun.rotation_degrees = Vector3(-48.0, 22.0, 0.0)
 			env.ambient_light_color = Color(0.54, 0.62, 0.70, 1.0)
-			env.ambient_light_energy = 0.54
-			env.glow_intensity = 0.50
-			env.fog_light_color = Color(0.54, 0.60, 0.63, 1.0)
-			env.fog_depth_begin = 32.0
-			env.fog_depth_end = 86.0
-			env.fog_density = 0.62
+			env.ambient_light_energy = 0.56
+			env.glow_intensity = 0.52
+			env.adjustment_saturation = 0.96
+			env.fog_light_color = Color(0.54, 0.60, 0.64, 1.0)
+			env.fog_depth_begin = 72.0
+			env.fog_depth_end = 225.0
+			env.fog_density = 0.48
 
 		LightingPreset.DUSK_RUINS:
 			sky_mat.sky_top_color = Color(0.21, 0.18, 0.36, 1.0)
 			sky_mat.sky_horizon_color = Color(0.80, 0.44, 0.35, 1.0)
 			sky_mat.ground_horizon_color = Color(0.30, 0.23, 0.25, 1.0)
 			sun.light_color = Color(1.0, 0.62, 0.42, 1.0)
-			sun.light_energy = 1.32
+			sun.light_energy = 1.35
 			sun.rotation_degrees = Vector3(-34.0, -45.0, 0.0)
 			env.ambient_light_color = Color(0.44, 0.38, 0.60, 1.0)
-			env.ambient_light_energy = 0.46
+			env.ambient_light_energy = 0.48
 			env.glow_intensity = 0.58
 			env.glow_bloom = 0.16
 			env.fog_light_color = Color(0.56, 0.38, 0.42, 1.0)
-			env.fog_depth_begin = 36.0
-			env.fog_depth_end = 104.0
-			env.fog_density = 0.52
+			env.fog_depth_begin = 80.0
+			env.fog_depth_end = 248.0
+			env.fog_density = 0.42
 
 		LightingPreset.HARVEST_SUNSET:
 			sky_mat.sky_top_color = Color(0.30, 0.28, 0.50, 1.0)
@@ -200,28 +209,29 @@ static func apply_lighting_preset(world_env: WorldEnvironment, sun: DirectionalL
 			sun.light_energy = 1.56
 			sun.rotation_degrees = Vector3(-30.0, 58.0, 0.0)
 			env.ambient_light_color = Color(0.62, 0.46, 0.52, 1.0)
-			env.ambient_light_energy = 0.50
-			env.glow_intensity = 0.50
+			env.ambient_light_energy = 0.52
+			env.glow_intensity = 0.52
+			env.adjustment_saturation = 1.14
 			env.fog_light_color = Color(0.84, 0.54, 0.28, 1.0)
-			env.fog_depth_begin = 38.0
-			env.fog_depth_end = 112.0
-			env.fog_density = 0.48
+			env.fog_depth_begin = 84.0
+			env.fog_depth_end = 258.0
+			env.fog_density = 0.38
 
 		LightingPreset.NIGHT_TORCHLIGHT:
 			sky_mat.sky_top_color = Color(0.04, 0.06, 0.13, 1.0)
 			sky_mat.sky_horizon_color = Color(0.14, 0.19, 0.31, 1.0)
 			sky_mat.ground_horizon_color = Color(0.08, 0.10, 0.16, 1.0)
 			sun.light_color = Color(0.56, 0.68, 0.96, 1.0)
-			sun.light_energy = 0.78
+			sun.light_energy = 0.82
 			sun.rotation_degrees = Vector3(-56.0, -30.0, 0.0)
 			env.ambient_light_color = Color(0.22, 0.30, 0.48, 1.0)
-			env.ambient_light_energy = 0.36
+			env.ambient_light_energy = 0.38
 			env.glow_intensity = 0.68
 			env.glow_bloom = 0.18
 			env.fog_light_color = Color(0.10, 0.14, 0.23, 1.0)
-			env.fog_depth_begin = 36.0
-			env.fog_depth_end = 96.0
-			env.fog_density = 0.55
+			env.fog_depth_begin = 76.0
+			env.fog_depth_end = 236.0
+			env.fog_density = 0.46
 
 		_:
 			# GOLDEN_HOUR default
@@ -233,11 +243,11 @@ static func apply_lighting_preset(world_env: WorldEnvironment, sun: DirectionalL
 			sun.rotation_degrees = Vector3(-44.0, 40.0, 0.0)
 			env.ambient_light_color = Color(0.58, 0.68, 0.86, 1.0)
 			env.ambient_light_energy = 0.54
-			env.glow_intensity = 0.46
+			env.glow_intensity = 0.48
 			env.fog_light_color = Color(0.79, 0.73, 0.61, 1.0)
-			env.fog_depth_begin = 40.0
-			env.fog_depth_end = 122.0
-			env.fog_density = 0.46
+			env.fog_depth_begin = 88.0
+			env.fog_depth_end = 265.0
+			env.fog_density = 0.36
 
 
 static func _add_mesh(
@@ -328,15 +338,19 @@ static func _add_pennant_flag(
 	parent: Node3D,
 	pole_base: Vector3,
 	pole_height: float,
-	banner_mat: StandardMaterial3D,
+	banner_mat: Material,
 	dir_sign: float = 1.0
 ) -> void:
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	var cloth_col: Color = COL_CRIMSON
+	if is_instance_valid(banner_mat) and banner_mat is StandardMaterial3D:
+		cloth_col = (banner_mat as StandardMaterial3D).albedo_color
+	var wave_mat: ShaderMaterial = MedievalMaterials.get_banner_shader_material(cloth_col, COL_GOLD)
 	_add_mesh(parent, _cyl(0.055, 0.075, pole_height, 6), oak_mat, pole_base + Vector3(0.0, pole_height * 0.5, 0.0))
 	_add_mesh(parent, _sphere(0.10, 8, 6), gold_mat, pole_base + Vector3(0.0, pole_height + 0.06, 0.0))
-	_add_mesh(parent, _box(Vector3(0.62, 0.36, 0.05)), banner_mat, pole_base + Vector3(0.32 * dir_sign, pole_height - 0.24, 0.0))
-	_add_mesh(parent, _prism(Vector3(0.32, 0.34, 0.05)), banner_mat, pole_base + Vector3(0.76 * dir_sign, pole_height - 0.24, 0.0), Vector3(0.0, 0.0, -90.0 * dir_sign))
+	_add_mesh(parent, _box(Vector3(0.68, 0.38, 0.05)), wave_mat, pole_base + Vector3(0.35 * dir_sign, pole_height - 0.24, 0.0))
+	_add_mesh(parent, _prism(Vector3(0.32, 0.34, 0.05)), wave_mat, pole_base + Vector3(0.80 * dir_sign, pole_height - 0.24, 0.0), Vector3(0.0, 0.0, -90.0 * dir_sign))
 
 
 static func _add_iron_corner_brackets(
@@ -356,7 +370,7 @@ static func build_core_visual(parent: Node3D) -> void:
 	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
 	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
-	var rune_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
+	var rune_mat: ShaderMaterial = MedievalMaterials.get_rune_shader_material(COL_RUNE_BLUE, Color(0.64, 0.96, 1.0, 1.0), 2.8)
 	var beacon_mat: StandardMaterial3D = _get_core_beacon_mat()
 
 	_add_mesh(parent, _sphere(0.78, 16, 10), stone_mat, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, "CoreBody")
@@ -1526,6 +1540,79 @@ static func _collect_meshes(node: Node, out: Array[Dictionary]) -> void:
 		out.append({"mesh": mi, "prev": mi.material_override})
 	for child: Node in node.get_children():
 		_collect_meshes(child, out)
+
+
+static func build_rune_shrine(parent: Node3D) -> MeshInstance3D:
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	var rune_mat: ShaderMaterial = MedievalMaterials.get_rune_shader_material(COL_RUNE_BLUE, Color(0.68, 0.98, 1.0, 1.0), 3.0)
+	_add_mesh(parent, _cyl(2.2, 2.5, 0.35, 8), stone_mat, Vector3(0.0, 0.17, 0.0))
+	_add_mesh(parent, _cyl(1.4, 1.7, 0.28, 8), stone_mat, Vector3(0.0, 0.45, 0.0))
+	_add_mesh(parent, _box(Vector3(1.1, 2.9, 1.1)), stone_mat, Vector3(0.0, 1.9, 0.0))
+	_add_mesh(parent, _box(Vector3(1.25, 0.18, 1.25)), gold_mat, Vector3(0.0, 3.3, 0.0))
+	var crystal: MeshInstance3D = _add_mesh(parent, _box(Vector3(0.75, 1.15, 0.75)), rune_mat, Vector3(0.0, 4.15, 0.0), Vector3(15.0, 45.0, 15.0), Vector3.ONE, "ShrineCrystal", false)
+	var ring_mat: StandardMaterial3D = make_material(COL_RUNE_BLUE, 1.4, 0.0, 0.3, 0.32)
+	_add_mesh(parent, _cyl(4.4, 4.4, 0.04, 24), ring_mat, Vector3(0.0, 0.05, 0.0), Vector3.ZERO, Vector3.ONE, "TriggerRing", false)
+	return crystal
+
+
+static func build_forge_altar(parent: Node3D) -> MeshInstance3D:
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.COBBLESTONE)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	var ember_mat: ShaderMaterial = MedievalMaterials.get_rune_shader_material(COL_FIRE_ORANGE, Color(1.0, 0.88, 0.38, 1.0), 3.1)
+	_add_mesh(parent, _cyl(2.4, 2.7, 0.32, 8), stone_mat, Vector3(0.0, 0.16, 0.0))
+	_add_mesh(parent, _box(Vector3(1.6, 1.1, 1.2)), stone_mat, Vector3(0.0, 0.82, 0.0))
+	var anvil: MeshInstance3D = _add_mesh(parent, _box(Vector3(1.2, 0.52, 0.65)), iron_mat, Vector3(0.0, 1.62, 0.0), Vector3.ZERO, Vector3.ONE, "ForgeAnvil")
+	_add_mesh(parent, _prism(Vector3(0.55, 0.42, 0.55)), gold_mat, Vector3(0.75, 1.72, 0.0), Vector3(0.0, 0.0, -90.0))
+	_add_mesh(parent, _sphere(0.45, 10, 8), ember_mat, Vector3(0.0, 2.25, 0.0), Vector3.ZERO, Vector3.ONE, "ForgeCore", false)
+	var ring_mat: StandardMaterial3D = make_material(COL_GOLD, 1.3, 0.0, 0.35, 0.28)
+	_add_mesh(parent, _cyl(4.4, 4.4, 0.04, 24), ring_mat, Vector3(0.0, 0.05, 0.0), Vector3.ZERO, Vector3.ONE, "ForgeRing", false)
+	return anvil
+
+
+static func build_supply_wagon(parent: Node3D) -> void:
+	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var light_oak: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.LIGHT_TIMBER)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var cloth_mat: ShaderMaterial = MedievalMaterials.get_banner_shader_material(Color(0.24, 0.46, 0.72, 1.0), COL_GOLD)
+	_add_mesh(parent, _box(Vector3(2.2, 0.55, 3.6)), oak_mat, Vector3(0.0, 0.82, 0.0))
+	_add_mesh(parent, _box(Vector3(2.05, 1.35, 3.2)), cloth_mat, Vector3(0.0, 1.68, 0.0))
+	_add_mesh(parent, _box(Vector3(2.28, 0.14, 3.66)), iron_mat, Vector3(0.0, 1.05, 0.0))
+	for sx: float in [-1.25, 1.25]:
+		for sz: float in [-1.15, 1.15]:
+			_add_mesh(parent, _cyl(0.54, 0.54, 0.24, 12), light_oak, Vector3(sx, 0.54, sz), Vector3(0.0, 0.0, 90.0))
+			_add_mesh(parent, _cyl(0.22, 0.22, 0.28, 8), iron_mat, Vector3(sx, 0.54, sz), Vector3(0.0, 0.0, 90.0))
+	_add_pennant_flag(parent, Vector3(0.85, 1.8, -1.3), 1.4, MedievalMaterials.get_material(MedievalMaterials.MatType.BANNER_BLUE), 1.0)
+
+
+static func build_stronghold_keep(parent: Node3D) -> void:
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.COBBLESTONE)
+	var dark_stone: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var slate_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.SLATE_ROOF)
+	var crimson_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
+	_add_mesh(parent, _box(Vector3(5.6, 0.6, 5.6)), dark_stone, Vector3(0.0, 0.3, 0.0))
+	_add_mesh(parent, _box(Vector3(4.2, 4.4, 4.2)), stone_mat, Vector3(0.0, 2.5, 0.0))
+	_add_mesh(parent, _box(Vector3(4.7, 0.55, 4.7)), iron_mat, Vector3(0.0, 4.7, 0.0))
+	for mx: float in [-1.9, 0.0, 1.9]:
+		for mz: float in [-1.9, 1.9]:
+			_add_mesh(parent, _box(Vector3(0.75, 0.72, 0.75)), dark_stone, Vector3(mx, 5.2, mz))
+	_add_mesh(parent, _prism(Vector3(3.4, 2.2, 3.4)), slate_mat, Vector3(0.0, 5.8, 0.0))
+	_add_pennant_flag(parent, Vector3(0.0, 6.8, 0.0), 1.9, crimson_mat, 1.0)
+	_add_iron_corner_brackets(parent, 2.15, 2.15, [1.2, 3.4], iron_mat)
+
+
+static func build_rubble_mound(parent: Node3D, is_stone_heavy: bool) -> void:
+	var base_mat: StandardMaterial3D = MedievalMaterials.get_material(
+		MedievalMaterials.MatType.WEATHERED_STONE if is_stone_heavy else MedievalMaterials.MatType.DARK_OAK
+	)
+	var ash_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.COBBLESTONE)
+	_add_mesh(parent, _cyl(1.4, 1.85, 0.22, 8), ash_mat, Vector3(0.0, 0.11, 0.0), Vector3.ZERO, Vector3.ONE, "RubbleBase", false)
+	for i: int in range(4):
+		var ang: float = float(i) * 1.57 + 0.4
+		var pos: Vector3 = Vector3(cos(ang) * 0.65, 0.24, sin(ang) * 0.65)
+		_add_mesh(parent, _box(Vector3(0.72, 0.28, 0.42)), base_mat, pos, Vector3(randf_range(-18.0, 18.0), rad_to_deg(ang), randf_range(-18.0, 18.0)), Vector3.ONE, "", false)
 
 
 static func clear_cache() -> void:
