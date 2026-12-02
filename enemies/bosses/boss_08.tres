@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BossData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/BossData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+boss_name = "Die Feuer-Tribok-Batterie"
+boss_title = "Koenigliche Belagerungs-Stellung"
+archetype = 7
+max_hp = 1480.0
+move_speed = 1.6
+contact_damage = 18.0
+special_damage = 36.0
+special_cooldown = 4.4
+phase_count = 2
+collision_radius = 1.9
+primary_color = Color(0.45, 0.26, 0.16, 1)
+accent_color = Color(1, 0.42, 0.169, 1)

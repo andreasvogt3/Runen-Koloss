@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BossData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/BossData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+boss_name = "Meister-Pyromane"
+boss_title = "Brennender Pechwagen"
+archetype = 1
+max_hp = 680.0
+move_speed = 4.3
+contact_damage = 16.0
+special_damage = 24.0
+special_cooldown = 3.8
+phase_count = 2
+collision_radius = 1.45
+primary_color = Color(0.75, 0.24, 0.16, 1)
+accent_color = Color(1, 0.42, 0.169, 1)

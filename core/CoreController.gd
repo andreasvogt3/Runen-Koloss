@@ -272,6 +272,8 @@ func _process_shrapnel_input() -> void:
 		var delta_xz: Vector3 = Vector3(enemy.global_position.x - global_position.x, 0.0, enemy.global_position.z - global_position.z)
 		if delta_xz.length() <= SHRAPNEL_INNER_RADIUS and enemy.has_method("take_damage"):
 			var kb_dir: Vector3 = delta_xz.normalized() if delta_xz.length_squared() > 0.01 else Vector3.FORWARD
+			if enemy.has_method("on_shrapnel_hit"):
+				enemy.call("on_shrapnel_hit")
 			enemy.call("take_damage", SHRAPNEL_INNER_DAMAGE * shrapnel_damage_mult, kb_dir * SHRAPNEL_INNER_KNOCKBACK, false)
 
 	EventBus.request_hit_stop.emit(0.04)

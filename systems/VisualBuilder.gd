@@ -650,6 +650,108 @@ static func build_rock_cluster(parent: Node3D, scale_factor: float = 1.0) -> voi
 	_add_mesh(root, _box(Vector3(0.95, 0.72, 0.90)), stone_mat, Vector3(0.85, 0.34, 0.45), Vector3(-6.0, 42.0, 12.0))
 
 
+static func build_boss_visual(parent: Node3D, data: BossData) -> Dictionary:
+	var result: Dictionary = {"spin": null, "beams": null, "pods": [], "orbit": null}
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	var wood_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var fire_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FIRE_GLOW)
+	var rune_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
+	var primary_mat: StandardMaterial3D = MedievalMaterials.make_tinted_pbr(MedievalMaterials.MatType.CRIMSON_CLOTH, data.primary_color)
+
+	match data.archetype:
+		BossData.BossArchetype.HARVEST_WAGON:
+			_add_mesh(parent, _box(Vector3(2.2, 1.1, 3.2)), wood_mat, Vector3(0.0, 0.9, 0.0))
+			_add_mesh(parent, _box(Vector3(2.4, 0.45, 2.8)), iron_mat, Vector3(0.0, 1.55, -0.1))
+			_add_mesh(parent, _prism(Vector3(2.4, 1.1, 1.4)), iron_mat, Vector3(0.0, 0.9, 1.95), Vector3(90.0, 0.0, 0.0))
+			for wx: float in [-1.25, 1.25]:
+				for wz: float in [-1.0, 1.0]:
+					_add_mesh(parent, _cyl(0.55, 0.55, 0.25, 12), iron_mat, Vector3(wx, 0.55, wz), Vector3(0.0, 0.0, 90.0))
+
+		BossData.BossArchetype.PYRO_CART:
+			_add_mesh(parent, _box(Vector3(2.1, 0.85, 2.8)), wood_mat, Vector3(0.0, 0.85, 0.0))
+			_add_mesh(parent, _cyl(0.85, 0.85, 2.1, 12), iron_mat, Vector3(0.0, 1.65, -0.1), Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _sphere(0.65, 10, 8), fire_mat, Vector3(0.0, 2.35, 0.0))
+			for wx: float in [-1.15, 1.15]:
+				for wz: float in [-0.9, 0.9]:
+					_add_mesh(parent, _cyl(0.48, 0.48, 0.22, 10), gold_mat, Vector3(wx, 0.48, wz), Vector3(0.0, 0.0, 90.0))
+
+		BossData.BossArchetype.SHIELD_COLOSSUS:
+			_add_mesh(parent, _box(Vector3(2.2, 2.6, 1.6)), iron_mat, Vector3(0.0, 1.4, -0.2))
+			_add_mesh(parent, _sphere(0.62, 10, 6), gold_mat, Vector3(0.0, 2.95, -0.1))
+			_add_mesh(parent, _box(Vector3(3.1, 2.8, 0.35)), gold_mat, Vector3(0.0, 1.45, 1.05))
+			_add_mesh(parent, _box(Vector3(2.6, 2.3, 0.42)), iron_mat, Vector3(0.0, 1.45, 1.12))
+
+		BossData.BossArchetype.FOREST_SAW:
+			_add_mesh(parent, _box(Vector3(2.4, 1.2, 2.8)), wood_mat, Vector3(0.0, 0.95, 0.0))
+			var saw_pivot: Node3D = Node3D.new()
+			saw_pivot.name = "SawPivot"
+			saw_pivot.position = Vector3(0.0, 1.0, 0.4)
+			parent.add_child(saw_pivot)
+			_add_mesh(saw_pivot, _cyl(1.85, 1.85, 0.14, 16), iron_mat, Vector3.ZERO)
+			for i: int in range(8):
+				var ang: float = (float(i) / 8.0) * TAU
+				_add_mesh(saw_pivot, _prism(Vector3(0.45, 0.55, 0.16)), gold_mat, Vector3(cos(ang) * 1.95, 0.0, sin(ang) * 1.95), Vector3(0.0, -rad_to_deg(ang), 90.0))
+			result["spin"] = saw_pivot
+
+		BossData.BossArchetype.GRANITE_BREAKER:
+			_add_mesh(parent, _box(Vector3(2.4, 2.8, 2.0)), stone_mat, Vector3(0.0, 1.5, 0.0))
+			_add_mesh(parent, _box(Vector3(0.9, 1.8, 0.9)), stone_mat, Vector3(-1.65, 1.35, 0.3))
+			_add_mesh(parent, _box(Vector3(0.9, 1.8, 0.9)), stone_mat, Vector3(1.65, 1.35, 0.3))
+			_add_mesh(parent, _box(Vector3(0.85, 0.85, 0.85)), rune_mat, Vector3(0.0, 3.15, 0.0), Vector3(45.0, 45.0, 0.0))
+
+		BossData.BossArchetype.BELL_SHRINE:
+			_add_mesh(parent, _box(Vector3(2.5, 3.4, 2.5)), stone_mat, Vector3(0.0, 1.7, 0.0))
+			_add_mesh(parent, _prism(Vector3(2.9, 1.6, 2.9)), primary_mat, Vector3(0.0, 4.2, 0.0))
+			_add_mesh(parent, _cyl(0.55, 0.78, 1.1, 12), gold_mat, Vector3(0.0, 2.5, 0.0))
+			var beam_pivot: Node3D = Node3D.new()
+			beam_pivot.position = Vector3(0.0, 1.05, 0.0)
+			parent.add_child(beam_pivot)
+			_add_mesh(beam_pivot, _box(Vector3(17.0, 0.28, 0.42)), fire_mat, Vector3.ZERO)
+			result["beams"] = beam_pivot
+
+		BossData.BossArchetype.IRON_TRAIN:
+			_add_mesh(parent, _box(Vector3(2.2, 1.5, 3.8)), iron_mat, Vector3(0.0, 1.0, 0.0))
+			_add_mesh(parent, _prism(Vector3(2.3, 1.3, 1.4)), gold_mat, Vector3(0.0, 0.95, 2.35), Vector3(90.0, 0.0, 0.0))
+			var pod_list: Array[Node3D] = []
+			for px: float in [-1.65, 1.65]:
+				var pod: Node3D = Node3D.new()
+				pod.position = Vector3(px, 1.25, 0.0)
+				parent.add_child(pod)
+				_add_mesh(pod, _box(Vector3(0.85, 0.75, 1.25)), wood_mat, Vector3.ZERO)
+				_add_mesh(pod, _box(Vector3(1.1, 0.14, 0.2)), gold_mat, Vector3(0.0, 0.2, 0.4))
+				pod_list.append(pod)
+			result["pods"] = pod_list
+
+		BossData.BossArchetype.FIRE_TREBUCHET:
+			_add_mesh(parent, _box(Vector3(3.0, 0.65, 3.0)), wood_mat, Vector3(0.0, 0.4, 0.0))
+			_add_mesh(parent, _box(Vector3(0.35, 3.4, 0.45)), wood_mat, Vector3(-1.0, 2.1, 0.0))
+			_add_mesh(parent, _box(Vector3(0.35, 3.4, 0.45)), wood_mat, Vector3(1.0, 2.1, 0.0))
+			_add_mesh(parent, _box(Vector3(0.35, 0.35, 3.6)), gold_mat, Vector3(0.0, 3.65, 0.0), Vector3(-22.0, 0.0, 0.0))
+			_add_mesh(parent, _sphere(0.65, 10, 8), fire_mat, Vector3(0.0, 4.2, -1.35))
+
+		BossData.BossArchetype.TWIN_TOWERS:
+			_add_mesh(parent, _box(Vector3(2.4, 4.0, 2.4)), stone_mat, Vector3(0.0, 2.0, 0.0))
+			_add_mesh(parent, _box(Vector3(2.7, 0.6, 2.7)), iron_mat, Vector3(0.0, 4.2, 0.0))
+			_add_mesh(parent, _sphere(0.62, 10, 8), gold_mat, Vector3(0.0, 4.9, 0.0))
+
+		BossData.BossArchetype.RUNE_TITAN:
+			_add_mesh(parent, _sphere(1.55, 16, 10), stone_mat, Vector3(0.0, 1.85, 0.0))
+			_add_mesh(parent, _cyl(1.68, 1.68, 0.32, 14), gold_mat, Vector3(0.0, 1.85, 0.0))
+			_add_mesh(parent, _cyl(1.68, 1.68, 0.28, 14), iron_mat, Vector3(0.0, 1.85, 0.0), Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.65, 0.65, 0.65)), rune_mat, Vector3(0.0, 3.65, 0.0), Vector3(45.0, 45.0, 0.0))
+			var orbit_node: Node3D = Node3D.new()
+			orbit_node.position = Vector3(0.0, 1.4, 0.0)
+			parent.add_child(orbit_node)
+			for i: int in range(6):
+				var ang: float = (float(i) / 6.0) * TAU
+				_add_mesh(orbit_node, _box(Vector3(0.65, 0.65, 0.65)), rune_mat if (i % 2 == 0) else iron_mat, Vector3(cos(ang) * 2.7, 0.0, sin(ang) * 2.7))
+			result["orbit"] = orbit_node
+
+	return result
+
+
 static func spawn_debris_chunks(
 	parent: Node,
 	world_pos: Vector3,

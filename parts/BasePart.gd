@@ -506,7 +506,12 @@ func _process_shrapnel(delta: float) -> void:
 		if body.is_in_group("enemies") and body.has_method("take_damage"):
 			_shrapnel_hit_ids.append(id)
 			_shrapnel_hits += 1
-			body.call("take_damage", dmg, _shrapnel_dir * 16.0, is_fire_hit)
+			var hit_dmg: float = dmg
+			if body.is_in_group("bosses") and part_data != null:
+				hit_dmg *= part_data.structure_boss_damage_mult
+			if body.has_method("on_shrapnel_hit"):
+				body.call("on_shrapnel_hit")
+			body.call("take_damage", hit_dmg, _shrapnel_dir * 16.0, is_fire_hit)
 			EventBus.request_hit_stop.emit(0.04)
 			if _shrapnel_hits >= SHRAPNEL_MAX_PIERCE:
 				_explode_shrapnel()

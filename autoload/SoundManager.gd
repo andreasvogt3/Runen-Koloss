@@ -48,6 +48,8 @@ func _connect_event_bus() -> void:
 	EventBus.earthquake_triggered.connect(_on_earthquake_triggered)
 	EventBus.synergy_activated.connect(_on_synergy_activated)
 	EventBus.part_burn_state_changed.connect(_on_part_burn_state_changed)
+	EventBus.boss_spawned.connect(_on_boss_spawned)
+	EventBus.mission_completed.connect(_on_mission_completed)
 
 
 func set_master_volume(linear: float) -> void:
@@ -121,6 +123,14 @@ func _on_synergy_activated(_id: String, _name: String, _desc: String) -> void:
 func _on_part_burn_state_changed(_part: Node3D, is_burning: bool) -> void:
 	if is_burning:
 		play_sfx("fire_crackle", -5.0)
+
+
+func _on_boss_spawned(_name: String, _title: String, _max_hp: float, _phases: int) -> void:
+	play_sfx("boss_horn", -1.0, false)
+
+
+func _on_mission_completed(_id: int, _title: String, _reward: String) -> void:
+	play_sfx("mission_victory", -1.5, false)
 
 
 func _generate_all_streams() -> void:

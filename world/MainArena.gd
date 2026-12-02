@@ -5,6 +5,7 @@ extends Node3D
 
 const BASE_PART_SCENE_PATH: String = "res://parts/BasePart.tscn"
 const CAMP_SCENE_PATH: String = "res://world/DestructibleCamp.tscn"
+const BOSS_SCENE_PATH: String = "res://enemies/Boss.tscn"
 
 const STARTER_PART_PATHS: Array[String] = [
 	"res://parts/resources/wood_palisade.tres",
@@ -45,12 +46,14 @@ const MAX_ACTIVE_CAMPS: int = 6
 
 var _base_part_scene: PackedScene = null
 var _camp_scene: PackedScene = null
+var _boss_scene: PackedScene = null
 var _current_mission: MissionData = null
 
 
 func _ready() -> void:
 	_base_part_scene = load(BASE_PART_SCENE_PATH) as PackedScene
 	_camp_scene = load(CAMP_SCENE_PATH) as PackedScene
+	_boss_scene = load(BOSS_SCENE_PATH) as PackedScene
 	_current_mission = MissionManager.get_current_mission()
 
 	VisualBuilder.apply_lighting_preset(world_env, sun_light, _current_mission.lighting_preset)
@@ -69,6 +72,8 @@ func _ready() -> void:
 	EventBus.wave_started.connect(_on_wave_started)
 	EventBus.upgrade_selected.connect(_on_upgrade_selected)
 	EventBus.spawn_damage_number.connect(_on_spawn_damage_number)
+	EventBus.boss_wave_triggered.connect(_on_boss_wave_triggered)
+	EventBus.boss_defeated.connect(_on_boss_defeated)
 
 	_spawn_starter_debris()
 	wave_spawner.start_next_wave()
@@ -171,3 +176,39 @@ func _on_spawn_damage_number(world_pos: Vector3, amount: float, color: Color, is
 	var dmg_num: DamageNumber3D = DamageNumber3D.new()
 	dmg_num.configure(world_pos, amount, color, is_crit)
 	effects_container.add_child(dmg_num)
+
+
+func _on_boss_wave_triggered(boss_data_path: String) -> void:
+	if _boss_scene == null:
+		return
+	var bdata: BossData = load(boss_data_path) as BossData
+	if bdata == null:
+		return
+
+	var boss_a: BossController = _boss_scene.instantiate() as BossController
+	if boss_a == null:
+		return
+	boss_a.configure(bdata, false)
+	enemies_container.add_child(boss_a)
+	var sp_a: Vector3 = Vector3(0.0, level_builder.get_terrain_height(0.0, -22.0), -22.0)
+	boss_a.global_position = sp_a
+
+	if bdata.archetype == BossData.BossArchetype.TWIN_TOWERS:
+		var boss_b: BossController = _boss_scene.instantiate() as BossController
+		if boss_b != null:
+			boss_b.configure(bdata, true)
+			enemies_container.add_child(boss_b)
+			boss_b.global_position = Vector3(0.0, level_builder.get_terrain_height(0.0, 22.0), 22.0)
+			boss_a.set_twin_partner(boss_b)
+			boss_b.set_twin_partner(boss_a)
+
+
+func _on_boss_defeated(_boss_name: String) -> void:
+	var remaining_bosses: Array[Node] = get_tree().get_nodes_in_group("bosses")
+	if not remaining_bosses.is_empty():
+		return
+	if _current_mission != null:
+		MissionManager.mark_mission_completed(_current_mission.mission_id)
+		EventBus.mission_completed.emit(_current_mission.mission_id, _current_mission.title, _current_mission.reward_description)
+	else:
+		EventBus.mission_completed.emit(1, "Schlachtfeld", "Sieg errungen!")
