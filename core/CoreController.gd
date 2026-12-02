@@ -4,10 +4,11 @@ extends CharacterBody3D
 ## Spieler-Kern (Runen-Koloss): traegheitsbasierte WASD-Steuerung, Magnet-Assimilierung und Runen-Ausstoss.
 
 const BASE_MASS: float = 10.0
-const BASE_MAX_SPEED: float = 13.5
-const BASE_ACCEL: float = 34.0
-const BASE_DECEL: float = 20.0
-const MIN_SPEED_RATIO: float = 0.28
+const BASE_MAX_SPEED: float = 14.4
+const BASE_ACCEL: float = 38.0
+const BASE_DECEL: float = 21.0
+const MIN_SPEED_RATIO: float = 0.36
+const MASS_PENALTY_FACTOR: float = 0.30
 const SOCKET_SPIN_SPEED: float = 0.42
 const ARENA_BOUND: float = 28.8
 const INVULN_DURATION: float = 0.22
@@ -95,7 +96,7 @@ func get_total_mass() -> float:
 func get_speed_ratio() -> float:
 	var added_weight: float = maxf(get_total_mass() - BASE_MASS, 0.0)
 	var effective_weight: float = added_weight * mass_penalty_reduction
-	var ratio: float = BASE_MASS / (BASE_MASS + effective_weight * 0.42)
+	var ratio: float = BASE_MASS / (BASE_MASS + effective_weight * MASS_PENALTY_FACTOR)
 	return clampf(ratio, MIN_SPEED_RATIO, 1.0)
 
 
@@ -129,7 +130,10 @@ func _physics_process(delta: float) -> void:
 	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus())
 
 	if move_dir.length_squared() > 0.01:
-		var accel: float = BASE_ACCEL * (0.45 + 0.55 * speed_ratio)
+		var accel: float = BASE_ACCEL * (0.50 + 0.50 * speed_ratio)
+		var horiz_v: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+		if horiz_v.length_squared() > 1.0 and horiz_v.normalized().dot(move_dir.normalized()) < 0.0:
+			accel *= 1.35
 		velocity.x = move_toward(velocity.x, move_dir.x * target_max_speed, accel * delta)
 		velocity.z = move_toward(velocity.z, move_dir.z * target_max_speed, accel * delta)
 	else:
