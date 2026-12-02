@@ -35,7 +35,13 @@ const _SFX_COOLDOWNS_MS: Dictionary = {
 	"forge_anvil": 180,
 	"domino_rumble": 120,
 	"combo_tick": 90,
-	"stronghold_horn": 350
+	"stronghold_horn": 350,
+	"speed_boost_start": 160,
+	"overload_groan": 1400,
+	"ability_unlock": 250,
+	"ability_q_fire": 150,
+	"ability_e_quake": 180,
+	"ability_r_ult": 220
 }
 
 const _SFX_PRIORITY: Dictionary = {
@@ -43,6 +49,10 @@ const _SFX_PRIORITY: Dictionary = {
 	"synergy_fanfare": 3,
 	"boss_horn": 3,
 	"stronghold_horn": 3,
+	"ability_r_ult": 3,
+	"ability_e_quake": 3,
+	"ability_q_fire": 3,
+	"ability_unlock": 3,
 	"shrine_chime": 3,
 	"forge_anvil": 3,
 	"trebuchet_merge": 3,
@@ -52,6 +62,8 @@ const _SFX_PRIORITY: Dictionary = {
 	"domino_rumble": 2,
 	"nova_blast": 2,
 	"salvo_fire": 2,
+	"speed_boost_start": 2,
+	"overload_groan": 2,
 	"low_hp_pulse": 2,
 	"combo_tick": 2,
 	"stone_crash": 1,
@@ -70,7 +82,13 @@ const _SFX_FALLBACKS: Dictionary = {
 	"forge_anvil": "iron_clank",
 	"domino_rumble": "stone_crash",
 	"combo_tick": "ui_click",
-	"stronghold_horn": "boss_horn"
+	"stronghold_horn": "boss_horn",
+	"speed_boost_start": "salvo_fire",
+	"overload_groan": "stone_crash",
+	"ability_unlock": "synergy_fanfare",
+	"ability_q_fire": "powder_boom",
+	"ability_e_quake": "domino_rumble",
+	"ability_r_ult": "nova_blast"
 }
 
 var master_volume: float = 0.85
@@ -86,7 +104,11 @@ var _magnet_player: AudioStreamPlayer = null
 var _magnet_active: bool = false
 var _ambience_player: AudioStreamPlayer = null
 var _boss_drum_player: AudioStreamPlayer = null
+var _roll_player: AudioStreamPlayer = null
 var _last_combo_played: int = 0
+var _last_overload_level: int = 0
+var _was_boosting_audio: bool = false
+var _current_core_mass: float = 10.0
 var _shutting_down: bool = false
 
 
@@ -107,7 +129,7 @@ func _exit_tree() -> void:
 func stop_all_for_shutdown() -> void:
 	_shutting_down = true
 	_magnet_active = false
-	for loop_p: AudioStreamPlayer in [_magnet_player, _ambience_player, _boss_drum_player]:
+	for loop_p: AudioStreamPlayer in [_magnet_player, _ambience_player, _boss_drum_player, _roll_player]:
 		if loop_p != null and is_instance_valid(loop_p):
 			if loop_p.playing:
 				loop_p.stop()
@@ -118,6 +140,7 @@ func stop_all_for_shutdown() -> void:
 	_magnet_player = null
 	_ambience_player = null
 	_boss_drum_player = null
+	_roll_player = null
 	for p: AudioStreamPlayer in _players:
 		if is_instance_valid(p):
 			if p.playing:
@@ -178,6 +201,14 @@ func _build_player_pool() -> void:
 		_boss_drum_player.stream = raw_drum as AudioStreamWAV
 	add_child(_boss_drum_player)
 
+	_roll_player = AudioStreamPlayer.new()
+	_roll_player.bus = "Master"
+	_roll_player.volume_db = -36.0
+	var raw_roll: Variant = _streams.get("stone_roll", null)
+	if typeof(raw_roll) == TYPE_OBJECT and is_instance_valid(raw_roll):
+		_roll_player.stream = raw_roll as AudioStreamWAV
+	add_child(_roll_player)
+
 
 func _connect_event_bus() -> void:
 	if not is_instance_valid(EventBus):
@@ -210,6 +241,20 @@ func _connect_event_bus() -> void:
 		EventBus.poi_completed.connect(_on_poi_completed_audio)
 	if not EventBus.combo_updated.is_connected(_on_combo_updated_audio):
 		EventBus.combo_updated.connect(_on_combo_updated_audio)
+	if not EventBus.core_stats_changed.is_connected(_on_core_stats_changed_audio):
+		EventBus.core_stats_changed.connect(_on_core_stats_changed_audio)
+	if not EventBus.speed_boost_changed.is_connected(_on_speed_boost_audio):
+		EventBus.speed_boost_changed.connect(_on_speed_boost_audio)
+	if not EventBus.overload_changed.is_connected(_on_overload_audio):
+		EventBus.overload_changed.connect(_on_overload_audio)
+	if not EventBus.ability_triggered.is_connected(_on_ability_triggered_audio):
+		EventBus.ability_triggered.connect(_on_ability_triggered_audio)
+	if not EventBus.core_motion_audio.is_connected(_on_core_motion_audio):
+		EventBus.core_motion_audio.connect(_on_core_motion_audio)
+	if not EventBus.heavy_impact_audio.is_connected(_on_heavy_impact_audio):
+		EventBus.heavy_impact_audio.connect(_on_heavy_impact_audio)
+	if not EventBus.wave_started.is_connected(_on_wave_started_audio):
+		EventBus.wave_started.connect(_on_wave_started_audio)
 
 
 func _disconnect_event_bus() -> void:
@@ -243,6 +288,20 @@ func _disconnect_event_bus() -> void:
 		EventBus.poi_completed.disconnect(_on_poi_completed_audio)
 	if EventBus.combo_updated.is_connected(_on_combo_updated_audio):
 		EventBus.combo_updated.disconnect(_on_combo_updated_audio)
+	if EventBus.core_stats_changed.is_connected(_on_core_stats_changed_audio):
+		EventBus.core_stats_changed.disconnect(_on_core_stats_changed_audio)
+	if EventBus.speed_boost_changed.is_connected(_on_speed_boost_audio):
+		EventBus.speed_boost_changed.disconnect(_on_speed_boost_audio)
+	if EventBus.overload_changed.is_connected(_on_overload_audio):
+		EventBus.overload_changed.disconnect(_on_overload_audio)
+	if EventBus.ability_triggered.is_connected(_on_ability_triggered_audio):
+		EventBus.ability_triggered.disconnect(_on_ability_triggered_audio)
+	if EventBus.core_motion_audio.is_connected(_on_core_motion_audio):
+		EventBus.core_motion_audio.disconnect(_on_core_motion_audio)
+	if EventBus.heavy_impact_audio.is_connected(_on_heavy_impact_audio):
+		EventBus.heavy_impact_audio.disconnect(_on_heavy_impact_audio)
+	if EventBus.wave_started.is_connected(_on_wave_started_audio):
+		EventBus.wave_started.disconnect(_on_wave_started_audio)
 
 
 func set_master_volume(linear: float) -> void:
@@ -252,6 +311,11 @@ func set_master_volume(linear: float) -> void:
 
 
 func play_sfx(sfx_name: String, volume_db: float = -3.0, randomize_pitch: bool = true) -> void:
+	var pitch: float = randf_range(PITCH_MIN, PITCH_MAX) if randomize_pitch else 1.0
+	play_sfx_pitched(sfx_name, volume_db, pitch)
+
+
+func play_sfx_pitched(sfx_name: String, volume_db: float = -3.0, custom_pitch: float = 1.0) -> void:
 	if _shutting_down or _players.is_empty():
 		return
 	var stream: AudioStreamWAV = _resolve_stream(sfx_name)
@@ -320,10 +384,18 @@ func play_sfx(sfx_name: String, volume_db: float = -3.0, randomize_pitch: bool =
 	if not is_instance_valid(chosen_player):
 		return
 	chosen_player.stream = stream
-	chosen_player.pitch_scale = randf_range(PITCH_MIN, PITCH_MAX) if randomize_pitch else 1.0
+	chosen_player.pitch_scale = clampf(custom_pitch, 0.55, 1.55)
 	chosen_player.volume_db = _compute_ducked_db(volume_db, priority, projected_active)
 	_apply_active_voice_ducking(projected_active, chosen_idx)
 	chosen_player.play()
+
+
+func set_biome_ambience(biome_id: int) -> void:
+	if _shutting_down or _ambience_player == null or not is_instance_valid(_ambience_player):
+		return
+	var pitch_map: float = 0.88 if (biome_id == 4 or biome_id == 8 or biome_id == 9) else (1.08 if biome_id == 7 else 0.98)
+	_ambience_player.pitch_scale = pitch_map
+	_ambience_player.volume_db = -19.5 if (biome_id == 7 or biome_id == 3) else -21.5
 
 
 func set_magnet_hum_active(active: bool) -> void:
@@ -476,7 +548,66 @@ func _on_combo_updated_audio(combo_count: int, _multiplier: float, _timer_ratio:
 		return
 	if combo_count >= 2 and combo_count > _last_combo_played and (combo_count % 2 == 0 or combo_count == 3):
 		_last_combo_played = combo_count
-		play_sfx("combo_tick", -5.5, false)
+		var combo_pitch: float = clampf(0.95 + float(combo_count) * 0.035, 0.95, 1.48)
+		play_sfx_pitched("combo_tick", -5.5, combo_pitch)
+
+
+func _on_core_stats_changed_audio(_hp: float, _max_hp: float, total_mass: float, _sr: float, _att: int, _max_s: int, _cd: float) -> void:
+	_current_core_mass = maxf(total_mass, 10.0)
+
+
+func _on_speed_boost_audio(_stamina_ratio: float, is_boosting: bool, _is_exhausted: bool) -> void:
+	if is_boosting and not _was_boosting_audio:
+		play_sfx("speed_boost_start", -1.5, true)
+	_was_boosting_audio = is_boosting
+
+
+func _on_overload_audio(overload_level: int, _overload_ratio: float, _attached_count: int) -> void:
+	if overload_level >= 2 and _last_overload_level < 2:
+		play_sfx("overload_groan", -2.0, false)
+	_last_overload_level = overload_level
+
+
+func _on_ability_triggered_audio(slot_key: String, _ability_id: String, _display_name: String) -> void:
+	if slot_key == "Q":
+		play_sfx("ability_q_fire", -1.0, true)
+	elif slot_key == "E":
+		play_sfx("ability_e_quake", -0.5, false)
+	elif slot_key == "R":
+		play_sfx("ability_r_ult", -0.5, false)
+
+
+func _on_wave_started_audio(wave_number: int, _title: String, _total_enemies: int) -> void:
+	if wave_number >= 3:
+		play_sfx("boss_horn", -4.5, true)
+
+
+func _on_core_motion_audio(speed_ratio: float, total_mass: float, is_boosting: bool) -> void:
+	_current_core_mass = maxf(total_mass, 10.0)
+	if _shutting_down or DisplayServer.get_name() == "headless" or _roll_player == null or not is_instance_valid(_roll_player):
+		return
+	var active_roll: bool = speed_ratio > 0.14
+	if active_roll and not _roll_player.playing and _roll_player.stream != null:
+		_roll_player.play()
+	elif not active_roll and _roll_player.playing:
+		_roll_player.stop()
+	if _roll_player.playing:
+		var mass_weight: float = clampf((total_mass - 10.0) / 36.0, 0.0, 1.0)
+		var boost_db: float = 4.0 if is_boosting else 0.0
+		_roll_player.volume_db = lerpf(-28.0, -14.0, clampf(speed_ratio * 0.7 + mass_weight * 0.3, 0.0, 1.0)) + boost_db
+		_roll_player.pitch_scale = clampf(lerpf(1.06, 0.68, mass_weight) * lerpf(0.85, 1.24, speed_ratio), 0.58, 1.35)
+
+
+func _on_heavy_impact_audio(impact_strength: float, total_mass: float, surface_type: String) -> void:
+	var mass_t: float = clampf((total_mass - 10.0) / 38.0, 0.0, 1.0)
+	var pitch: float = clampf(lerpf(1.08, 0.68, mass_t), 0.65, 1.2)
+	var db: float = clampf(lerpf(-5.5, 0.5, clampf(impact_strength * 0.6 + mass_t * 0.4, 0.0, 1.0)), -6.0, 1.0)
+	if surface_type == "stone":
+		play_sfx_pitched("stone_crash", db, pitch)
+	elif surface_type == "metal":
+		play_sfx_pitched("iron_clank", db, pitch)
+	else:
+		play_sfx_pitched("hit_impact", db, pitch)
 
 
 func _generate_all_streams() -> void:
@@ -506,6 +637,13 @@ func _build_sounds() -> void:
 	_streams["domino_rumble"] = _synth_noise_thump(0.55, 86.0, 32.0, 0.78, 707)
 	_streams["combo_tick"] = _synth_ui_latch(0.095, 640.0, 960.0)
 	_streams["stronghold_horn"] = _synth_war_horn(0.95, 110.0)
+	_streams["speed_boost_start"] = _synth_speed_boost(0.38)
+	_streams["overload_groan"] = _synth_overload_groan(0.58)
+	_streams["ability_unlock"] = _synth_fanfare([392.0, 523.25, 659.25, 783.99], 0.54)
+	_streams["ability_q_fire"] = _synth_ability_fire(0.55)
+	_streams["ability_e_quake"] = _synth_shrapnel_boom(0.76, 1212)
+	_streams["ability_r_ult"] = _synth_nova_blast(0.72)
+	_streams["stone_roll"] = _synth_stone_roll_loop(1.4)
 	_streams["world_ambience"] = _synth_world_ambience(2.4)
 	_streams["boss_drums"] = _synth_boss_drums(1.2)
 
@@ -578,28 +716,45 @@ func _apply_warm_hall(samples: PackedFloat32Array, wet: float = 0.17, delay_sec:
 	return out
 
 
+func _apply_one_pole_lowpass(samples: PackedFloat32Array, cutoff_alpha: float = 0.42) -> PackedFloat32Array:
+	var n: int = samples.size()
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(n)
+	var lp: float = 0.0
+	for i: int in range(n):
+		lp = lerpf(lp, samples[i], cutoff_alpha)
+		out[i] = lp
+	return out
+
+
 func _synth_noise_thump(duration: float, start_freq: float, end_freq: float, noise_mix: float, seed_val: int) -> AudioStreamWAV:
 	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
 	var samples: PackedFloat32Array = PackedFloat32Array()
 	samples.resize(n)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_val
+	var phase_sub: float = 0.0
 	var phase_low: float = 0.0
 	var phase_mid: float = 0.0
 	var prev_noise: float = 0.0
 	var lp_noise: float = 0.0
 	for i: int in range(n):
 		var t: float = float(i) / float(n)
-		var env: float = pow(1.0 - t, 1.85) * _envelope_attack_release(i, n, 0.005, 0.025)
-		var freq: float = lerpf(start_freq, end_freq, pow(t, 0.65))
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var env: float = pow(1.0 - t, 1.75) * _envelope_attack_release(i, n, 0.004, 0.025)
+		var freq: float = lerpf(start_freq, end_freq, pow(t, 0.62))
+		phase_sub += (TAU * maxf(freq * 0.55, 34.0)) / float(SAMPLE_RATE)
 		phase_low += (TAU * freq) / float(SAMPLE_RATE)
-		phase_mid += (TAU * freq * 1.92) / float(SAMPLE_RATE)
+		phase_mid += (TAU * freq * 2.15) / float(SAMPLE_RATE)
 		var raw_noise: float = rng.randf_range(-1.0, 1.0)
-		prev_noise = lerpf(prev_noise, raw_noise, 0.24)
-		lp_noise = lerpf(lp_noise, prev_noise, 0.32)
-		var body: float = sin(phase_low) * 0.72 + sin(phase_mid) * 0.28
-		samples[i] = (body * (1.0 - noise_mix) + lp_noise * noise_mix) * env * 0.95
-	return _make_wav(_apply_warm_hall(samples, 0.16, 0.020, 0.38, 1.22))
+		prev_noise = lerpf(prev_noise, raw_noise, 0.28)
+		lp_noise = lerpf(lp_noise, prev_noise, 0.34)
+		var transient: float = raw_noise * exp(-sec * 52.0) * 0.45
+		var sub_punch: float = sin(phase_sub) * exp(-sec * 12.0) * 0.65
+		var mid_body: float = sin(phase_low) * 0.52 + sin(phase_mid) * 0.25
+		samples[i] = (sub_punch + mid_body * (1.0 - noise_mix * 0.65) + lp_noise * noise_mix + transient) * env * 0.85
+	var smoothed: PackedFloat32Array = _apply_one_pole_lowpass(samples, 0.48)
+	return _make_wav(_apply_warm_hall(smoothed, 0.18, 0.022, 0.36, 1.28))
 
 
 func _synth_crackle_snap(duration: float, center_freq: float, noise_mix: float, seed_val: int) -> AudioStreamWAV:
@@ -880,3 +1035,75 @@ func _synth_boss_drums(duration: float) -> AudioStreamWAV:
 			mix_val += sin(TAU * f * dt) * env * gains[h_idx]
 		samples[i] = clampf(mix_val * 0.52, -1.0, 1.0)
 	return _make_wav(samples, true)
+
+
+func _synth_stone_roll_loop(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1303
+	var lp_grit: float = 0.0
+	for i: int in range(n):
+		var t: float = float(i) / float(n)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		lp_grit = lerpf(lp_grit, rng.randf_range(-1.0, 1.0), 0.14)
+		var rumble: float = sin(TAU * 46.0 * sec) * 0.42 + sin(TAU * 72.0 * sec) * 0.26
+		var cadence: float = 0.72 + 0.28 * sin(TAU * 4.0 * t)
+		samples[i] = _soft_saturate((rumble + lp_grit * 0.58) * cadence * 0.62, 1.18)
+	return _make_wav(_apply_one_pole_lowpass(samples, 0.35), true)
+
+
+func _synth_speed_boost(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1404
+	var phase: float = 0.0
+	var lp_whoosh: float = 0.0
+	for i: int in range(n):
+		var t: float = float(i) / float(n)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var f: float = lerpf(160.0, 620.0, pow(t, 0.55))
+		phase += (TAU * f) / float(SAMPLE_RATE)
+		lp_whoosh = lerpf(lp_whoosh, rng.randf_range(-1.0, 1.0), 0.30)
+		var sub_kick: float = sin(TAU * lerpf(110.0, 48.0, minf(sec * 8.0, 1.0)) * sec) * exp(-sec * 14.0) * 0.65
+		var rune_sweep: float = (sin(phase) * 0.55 + sin(phase * 1.5) * 0.25 + lp_whoosh * 0.45) * pow(1.0 - t, 1.1)
+		samples[i] = (sub_kick + rune_sweep * 0.72) * _envelope_attack_release(i, n, 0.004, 0.04)
+	return _make_wav(_apply_warm_hall(samples, 0.20, 0.020, 0.44, 1.32))
+
+
+func _synth_overload_groan(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1505
+	var phase: float = 0.0
+	var lp_creak: float = 0.0
+	for i: int in range(n):
+		var t: float = float(i) / float(n)
+		var f: float = lerpf(78.0, 44.0, t) + sin(t * 28.0) * 7.0
+		phase += (TAU * f) / float(SAMPLE_RATE)
+		lp_creak = lerpf(lp_creak, rng.randf_range(-1.0, 1.0), 0.18)
+		var groan: float = sin(phase) * 0.62 + sin(phase * 2.08) * 0.34 + lp_creak * 0.44
+		samples[i] = groan * _envelope_attack_release(i, n, 0.025, 0.09) * 0.88
+	return _make_wav(_apply_warm_hall(samples, 0.22, 0.025, 0.32, 1.35))
+
+
+func _synth_ability_fire(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1606
+	var lp_roar: float = 0.0
+	for i: int in range(n):
+		var t: float = float(i) / float(n)
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		lp_roar = lerpf(lp_roar, rng.randf_range(-1.0, 1.0), 0.28)
+		var bass: float = sin(TAU * lerpf(150.0, 46.0, pow(t, 0.5)) * sec) * exp(-sec * 7.5) * 0.72
+		var crackle: float = (lp_roar * 0.75 + sin(TAU * 420.0 * sec) * 0.22) * pow(1.0 - t, 1.2)
+		samples[i] = (bass + crackle * 0.72) * _envelope_attack_release(i, n, 0.005, 0.05)
+	return _make_wav(_apply_warm_hall(samples, 0.24, 0.022, 0.40, 1.38))

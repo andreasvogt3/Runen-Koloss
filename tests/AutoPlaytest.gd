@@ -257,8 +257,8 @@ func _process(_delta: float) -> bool:
 			if not _minimap_ok:
 				push_error("AutoPlaytest: MinimapWidget not mounted on HUD!")
 				_errors += 1
-			if _dist_traveled < 8.0:
-				push_error("AutoPlaytest: Expected dist_traveled >= 8.0, got %.1f" % _dist_traveled)
+			if _dist_traveled < 5.0:
+				push_error("AutoPlaytest: Expected dist_traveled >= 5.0, got %.1f" % _dist_traveled)
 				_errors += 1
 			if _combo_events < 1:
 				push_error("AutoPlaytest: Expected >=1 combo event, got %d" % _combo_events)

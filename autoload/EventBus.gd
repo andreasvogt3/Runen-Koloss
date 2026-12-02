@@ -45,3 +45,12 @@ signal combo_updated(combo_count: int, multiplier: float, timer_ratio: float)
 signal momentum_updated(momentum_ratio: float, is_overdrive: bool)
 signal world_event_toast(title: String, subtitle: String, accent_color: Color)
 signal stronghold_progress_changed(destroyed: int, total: int)
+
+# 7-Feature Ausbau: Audio-Dynamik, Evolution, Speed-Boost, Ueberladung & Q/E/R-Faehigkeiten
+signal speed_boost_changed(stamina_ratio: float, is_boosting: bool, is_exhausted: bool)
+signal overload_changed(overload_level: int, overload_ratio: float, attached_count: int)
+signal core_evolution_changed(stage: int, dominant_theme: String, aura_color: Color)
+signal active_abilities_updated(slots: Array[Dictionary])
+signal ability_triggered(slot_key: String, ability_id: String, display_name: String)
+signal core_motion_audio(speed_ratio: float, total_mass: float, is_boosting: bool)
+signal heavy_impact_audio(impact_strength: float, total_mass: float, surface_type: String)
