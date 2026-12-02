@@ -397,3 +397,13 @@ func _emit_stats() -> void:
 		socket_manager.get_max_sockets(),
 		cd_ratio
 	)
+
+
+func _exit_tree() -> void:
+	SoundManager.set_magnet_hum_active(false)
+	if EventBus.upgrade_selected.is_connected(_on_upgrade_selected):
+		EventBus.upgrade_selected.disconnect(_on_upgrade_selected)
+	if EventBus.part_attached.is_connected(_on_parts_changed):
+		EventBus.part_attached.disconnect(_on_parts_changed)
+	if EventBus.part_detached.is_connected(_on_parts_changed):
+		EventBus.part_detached.disconnect(_on_parts_changed)

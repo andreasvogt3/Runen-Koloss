@@ -212,3 +212,26 @@ func _on_boss_defeated(_boss_name: String) -> void:
 		EventBus.mission_completed.emit(_current_mission.mission_id, _current_mission.title, _current_mission.reward_description)
 	else:
 		EventBus.mission_completed.emit(1, "Schlachtfeld", "Sieg errungen!")
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	SoundManager.set_magnet_hum_active(false)
+	if EventBus.spawn_projectile.is_connected(_on_spawn_projectile):
+		EventBus.spawn_projectile.disconnect(_on_spawn_projectile)
+	if EventBus.spawn_fire_zone.is_connected(_on_spawn_fire_zone):
+		EventBus.spawn_fire_zone.disconnect(_on_spawn_fire_zone)
+	if EventBus.spawn_loose_part.is_connected(_on_spawn_loose_part):
+		EventBus.spawn_loose_part.disconnect(_on_spawn_loose_part)
+	if EventBus.spawn_rune_shard.is_connected(_on_spawn_rune_shard):
+		EventBus.spawn_rune_shard.disconnect(_on_spawn_rune_shard)
+	if EventBus.wave_started.is_connected(_on_wave_started):
+		EventBus.wave_started.disconnect(_on_wave_started)
+	if EventBus.upgrade_selected.is_connected(_on_upgrade_selected):
+		EventBus.upgrade_selected.disconnect(_on_upgrade_selected)
+	if EventBus.spawn_damage_number.is_connected(_on_spawn_damage_number):
+		EventBus.spawn_damage_number.disconnect(_on_spawn_damage_number)
+	if EventBus.boss_wave_triggered.is_connected(_on_boss_wave_triggered):
+		EventBus.boss_wave_triggered.disconnect(_on_boss_wave_triggered)
+	if EventBus.boss_defeated.is_connected(_on_boss_defeated):
+		EventBus.boss_defeated.disconnect(_on_boss_defeated)

@@ -55,6 +55,12 @@ func _ready() -> void:
 	EventBus.enemy_killed.connect(_on_enemy_killed)
 
 
+func _exit_tree() -> void:
+	_wave_running = false
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+
+
 func setup_references(enemies_container: Node3D, spawn_points_parent: Node3D) -> void:
 	_enemies_container = enemies_container
 	_spawn_points.clear()

@@ -358,12 +358,14 @@ func _on_game_over(wave_reached: int, enemies_killed: int, total_shards: int) ->
 func _on_restart_pressed() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	SoundManager.set_magnet_hum_active(false)
 	get_tree().reload_current_scene()
 
 
 func _on_next_mission_pressed() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	SoundManager.set_magnet_hum_active(false)
 	MissionManager.advance_to_next_mission()
 	get_tree().reload_current_scene()
 
@@ -371,4 +373,38 @@ func _on_next_mission_pressed() -> void:
 func _on_return_to_menu_pressed() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	SoundManager.set_magnet_hum_active(false)
 	get_tree().change_scene_to_file(MAIN_MENU_PATH)
+
+
+func _exit_tree() -> void:
+	if _toast_tween != null and _toast_tween.is_running():
+		_toast_tween.kill()
+	if EventBus.core_stats_changed.is_connected(_on_core_stats_changed):
+		EventBus.core_stats_changed.disconnect(_on_core_stats_changed)
+	if EventBus.temp_armor_changed.is_connected(_on_temp_armor_changed):
+		EventBus.temp_armor_changed.disconnect(_on_temp_armor_changed)
+	if EventBus.wave_started.is_connected(_on_wave_started):
+		EventBus.wave_started.disconnect(_on_wave_started)
+	if EventBus.enemy_count_changed.is_connected(_on_enemy_count_changed):
+		EventBus.enemy_count_changed.disconnect(_on_enemy_count_changed)
+	if EventBus.xp_gained.is_connected(_on_xp_gained):
+		EventBus.xp_gained.disconnect(_on_xp_gained)
+	if EventBus.synergies_updated.is_connected(_on_synergies_updated):
+		EventBus.synergies_updated.disconnect(_on_synergies_updated)
+	if EventBus.synergy_activated.is_connected(_on_synergy_activated):
+		EventBus.synergy_activated.disconnect(_on_synergy_activated)
+	if EventBus.wave_completed.is_connected(_on_wave_completed):
+		EventBus.wave_completed.disconnect(_on_wave_completed)
+	if EventBus.boss_wave_triggered.is_connected(_on_boss_wave_triggered):
+		EventBus.boss_wave_triggered.disconnect(_on_boss_wave_triggered)
+	if EventBus.boss_spawned.is_connected(_on_boss_spawned):
+		EventBus.boss_spawned.disconnect(_on_boss_spawned)
+	if EventBus.boss_hp_changed.is_connected(_on_boss_hp_changed):
+		EventBus.boss_hp_changed.disconnect(_on_boss_hp_changed)
+	if EventBus.boss_defeated.is_connected(_on_boss_defeated):
+		EventBus.boss_defeated.disconnect(_on_boss_defeated)
+	if EventBus.mission_completed.is_connected(_on_mission_completed):
+		EventBus.mission_completed.disconnect(_on_mission_completed)
+	if EventBus.game_over.is_connected(_on_game_over):
+		EventBus.game_over.disconnect(_on_game_over)

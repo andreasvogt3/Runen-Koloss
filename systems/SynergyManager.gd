@@ -173,3 +173,14 @@ func _build_active_summary() -> Array[Dictionary]:
 	for key: Variant in _active_ids.keys():
 		result.append(_active_ids[key as String] as Dictionary)
 	return result
+
+
+func _exit_tree() -> void:
+	if EventBus.part_attached.is_connected(_on_parts_changed):
+		EventBus.part_attached.disconnect(_on_parts_changed)
+	if EventBus.part_detached.is_connected(_on_parts_changed):
+		EventBus.part_detached.disconnect(_on_parts_changed)
+	if EventBus.part_burn_state_changed.is_connected(_on_burn_state_changed):
+		EventBus.part_burn_state_changed.disconnect(_on_burn_state_changed)
+	if EventBus.shrapnel_fired.is_connected(_on_shrapnel_fired):
+		EventBus.shrapnel_fired.disconnect(_on_shrapnel_fired)

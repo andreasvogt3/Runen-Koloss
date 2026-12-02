@@ -33,6 +33,8 @@ func _on_request_hit_stop(duration: float) -> void:
 
 	var timer: SceneTreeTimer = get_tree().create_timer(clamped_dur, true, false, true)
 	timer.timeout.connect(func() -> void:
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 		if _hit_stop_token == my_token:
 			Engine.time_scale = 1.0
 	)
@@ -64,4 +66,9 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_hit_stop_token += 1
 	Engine.time_scale = 1.0
+	if EventBus.request_hit_stop.is_connected(_on_request_hit_stop):
+		EventBus.request_hit_stop.disconnect(_on_request_hit_stop)
+	if EventBus.request_screen_shake.is_connected(_on_request_screen_shake):
+		EventBus.request_screen_shake.disconnect(_on_request_screen_shake)
