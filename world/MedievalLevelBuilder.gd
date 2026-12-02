@@ -85,6 +85,7 @@ var _placed_structures_2d: Array[Vector2] = []
 var _poi_specs: Array[Dictionary] = []
 var _poi_positions_2d: Array[Vector2] = []
 var _garrison_anchors: Array[Vector3] = []
+var _hazard_specs: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -155,6 +156,14 @@ func get_poi_spawn_specs() -> Array[Dictionary]:
 	_ensure_biome_layout()
 	var result: Array[Dictionary] = []
 	for spec: Dictionary in _poi_specs:
+		result.append(spec.duplicate(true))
+	return result
+
+
+func get_hazard_spawn_specs() -> Array[Dictionary]:
+	_ensure_biome_layout()
+	var result: Array[Dictionary] = []
+	for spec: Dictionary in _hazard_specs:
 		result.append(spec.duplicate(true))
 	return result
 
@@ -440,6 +449,7 @@ func build_level(biome_id: int, village_density: float, camps_container: Node3D)
 	_build_terrain_mesh()
 	_build_perimeter_fortifications()
 	_build_biome_landmarks()
+	_build_biome_sightline_landmarks()
 	_spawn_village_structures(village_density, camps_container)
 	_populate_foliage()
 
@@ -1133,6 +1143,7 @@ func _ensure_biome_layout() -> void:
 	_poi_specs.clear()
 	_poi_positions_2d.clear()
 	_garrison_anchors.clear()
+	_hazard_specs.clear()
 
 	var blueprint: Dictionary = _get_biome_blueprint(current_biome)
 	var raw_districts: Array = blueprint["districts"]
@@ -1320,6 +1331,111 @@ func _build_poi_and_garrison_data(blueprint: Dictionary) -> void:
 			"pos": start_wp,
 			"waypoints": convoy_waypoints
 		})
+
+	# 9 interaktive Fallen (3 Pulverfaesser, 3 Rollbaum-Stapel, 3 Tor-Barrikaden)
+	var hazard_anchors: Array[Vector2] = [
+		d0 + Vector2(10.0, -8.0), d1 + Vector2(-11.0, 9.0), d3 + Vector2(-12.0, -10.0),
+		d2 + Vector2(12.0, -10.0), d4 + Vector2(14.0, 8.0), Vector2(0.0, -24.0),
+		Vector2(-26.0, 4.0), Vector2(28.0, -6.0), _boss_bastion_2d * 0.52
+	]
+	for h_i: int in range(hazard_anchors.size()):
+		var hpos2: Vector2 = _nudge_poi_clear(hazard_anchors[h_i])
+		var hpos3: Vector3 = Vector3(hpos2.x, get_terrain_height(hpos2.x, hpos2.y), hpos2.y)
+		_hazard_specs.append({
+			"hazard_type": h_i % 3,
+			"pos": hpos3
+		})
+
+
+func _build_biome_sightline_landmarks() -> void:
+	if _generated_root == null:
+		return
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	var fire_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FIRE_GLOW)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var banner_shader: Shader = load("res://shaders/banner_wave.gdshader") as Shader
+
+	# 8 hohe Banner-Pfeiler entlang der Hauptachsen fuer weite Tiefenorientierung
+	var banner_spots: Array[Vector2] = [
+		Vector2(-32.0, -14.0), Vector2(32.0, 14.0),
+		Vector2(-14.0, -34.0), Vector2(14.0, 34.0),
+		Vector2(-68.0, 18.0), Vector2(68.0, -18.0),
+		Vector2(-24.0, 76.0), Vector2(24.0, -76.0)
+	]
+	for b_idx: int in range(banner_spots.size()):
+		var bpos: Vector2 = _nudge_poi_clear(banner_spots[b_idx])
+		var gy: float = get_terrain_height(bpos.x, bpos.y)
+		var pole: MeshInstance3D = MeshInstance3D.new()
+		var pm: CylinderMesh = CylinderMesh.new()
+		pm.top_radius = 0.08
+		pm.bottom_radius = 0.12
+		pm.height = 6.2
+		pm.radial_segments = 6
+		pole.mesh = pm
+		pole.material_override = oak_mat
+		pole.position = Vector3(bpos.x, gy + 3.1, bpos.y)
+		_generated_root.add_child(pole)
+
+		var flag: MeshInstance3D = MeshInstance3D.new()
+		var fm: PlaneMesh = PlaneMesh.new()
+		fm.size = Vector2(1.4, 2.2)
+		fm.subdivide_width = 4
+		fm.subdivide_depth = 4
+		flag.mesh = fm
+		if banner_shader != null:
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = banner_shader
+			var is_royal: bool = (current_biome == BiomeId.THRONE_COURT or current_biome == BiomeId.CASTLE_BASTION)
+			smat.set_shader_parameter("cloth_color", Vector3(0.16, 0.28, 0.62) if is_royal else Vector3(0.72, 0.16, 0.14))
+			smat.set_shader_parameter("trim_color", Vector3(0.92, 0.74, 0.24))
+			smat.set_shader_parameter("wave_speed", 2.8)
+			smat.set_shader_parameter("wave_amp", 0.14)
+			flag.material_override = smat
+		else:
+			flag.material_override = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
+		flag.position = Vector3(bpos.x + 0.85, gy + 5.1, bpos.y)
+		flag.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_generated_root.add_child(flag)
+
+	# Ein dominantes Weitsicht-Wahrzeichen pro Biom
+	var hero_pos2: Vector2 = _nudge_poi_clear(_boss_bastion_2d * 0.82 + Vector2(-18.0, 14.0))
+	var hgy: float = get_terrain_height(hero_pos2.x, hero_pos2.y)
+	var landmark: Node3D = Node3D.new()
+	landmark.name = "BiomeHeroLandmark"
+	landmark.position = Vector3(hero_pos2.x, hgy, hero_pos2.y)
+	_generated_root.add_child(landmark)
+
+	var base_tower: MeshInstance3D = MeshInstance3D.new()
+	var tmesh: CylinderMesh = CylinderMesh.new()
+	tmesh.top_radius = 1.8
+	tmesh.bottom_radius = 2.7
+	tmesh.height = 14.5
+	tmesh.radial_segments = 8
+	base_tower.mesh = tmesh
+	base_tower.material_override = oak_mat if current_biome == BiomeId.WAR_CAMP or current_biome == BiomeId.MILL_VILLAGE else stone_mat
+	base_tower.position = Vector3(0.0, 7.25, 0.0)
+	landmark.add_child(base_tower)
+
+	var crown: MeshInstance3D = MeshInstance3D.new()
+	var cmesh: CylinderMesh = CylinderMesh.new()
+	cmesh.top_radius = 0.2
+	cmesh.bottom_radius = 2.4
+	cmesh.height = 4.5
+	cmesh.radial_segments = 8
+	crown.mesh = cmesh
+	crown.material_override = gold_mat if current_biome == BiomeId.THRONE_COURT else (fire_mat if current_biome == BiomeId.BURNING_FIELDS else iron_mat)
+	crown.position = Vector3(0.0, 16.5, 0.0)
+	landmark.add_child(crown)
+
+	var beacon: MeshInstance3D = MeshInstance3D.new()
+	var bmesh: SphereMesh = SphereMesh.new()
+	bmesh.radius = 0.95
+	beacon.mesh = bmesh
+	beacon.material_override = fire_mat if (current_biome == BiomeId.BURNING_FIELDS or current_biome == BiomeId.WAR_CAMP) else MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
+	beacon.position = Vector3(0.0, 19.3, 0.0)
+	landmark.add_child(beacon)
 
 
 func _nudge_poi_clear(candidate: Vector2) -> Vector2:

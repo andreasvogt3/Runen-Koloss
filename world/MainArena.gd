@@ -26,10 +26,12 @@ const CAMERA_BASE_HEIGHT: float = 21.5
 const CAMERA_BASE_Z_OFFSET: float = 16.5
 const CAMERA_BASE_FOV: float = 48.0
 const CAMERA_MAX_FOV: float = 53.5
+const CAMERA_BOOST_FOV_BONUS: float = 5.5
 const CAMP_MIN_DIST_FROM_CORE: float = 16.0
 const CAMP_SPAWN_RADIUS: float = 44.0
 const MAX_ACTIVE_CAMPS: int = 36
 const POI_SCRIPT_PATH: String = "res://world/WorldPOI.gd"
+const HAZARD_SCRIPT_PATH: String = "res://world/WorldHazard.gd"
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $DirectionalLight3D
@@ -52,11 +54,14 @@ var _camp_scene: PackedScene = null
 var _boss_scene: PackedScene = null
 var _current_mission: MissionData = null
 var _pois_container: Node3D = null
+var _hazards_container: Node3D = null
 var _foliage_builder: Node = null
 var _ambient_particles: CPUParticles3D = null
 var _look_ahead_offset: Vector3 = Vector3.ZERO
 var _strongholds_total: int = 0
 var _strongholds_destroyed: int = 0
+var _biome_hazard_timer: float = 7.5
+var _pending_biome_strikes: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -69,7 +74,12 @@ func _ready() -> void:
 	_pois_container.name = "PoisContainer"
 	add_child(_pois_container)
 
+	_hazards_container = Node3D.new()
+	_hazards_container.name = "HazardsContainer"
+	add_child(_hazards_container)
+
 	VisualBuilder.apply_lighting_preset(world_env, sun_light, _current_mission.lighting_preset)
+	SoundManager.set_biome_ambience(_current_mission.biome_type as int)
 	level_builder.build_level(_current_mission.biome_type as int, _current_mission.village_density, camps_container)
 	_foliage_builder = level_builder.get_foliage_builder()
 
@@ -81,6 +91,7 @@ func _ready() -> void:
 	wave_spawner.spawn_district_garrisons(level_builder.get_garrison_anchors())
 
 	_spawn_world_pois()
+	_spawn_world_hazards()
 	_attach_biome_ambient_particles()
 
 	EventBus.spawn_projectile.connect(_on_spawn_projectile)
@@ -127,8 +138,10 @@ func _process(delta: float) -> void:
 	main_camera.position = main_camera.position.lerp(target_cam_pos, minf(delta * 4.0, 1.0))
 
 	var mom_ratio: float = core.get_momentum_ratio() if core.has_method("get_momentum_ratio") else 0.0
-	var target_fov: float = lerpf(CAMERA_BASE_FOV, CAMERA_MAX_FOV, clampf(mom_ratio * 0.7 + clampf(speed_len / 22.0, 0.0, 0.3), 0.0, 1.0))
-	main_camera.fov = lerpf(main_camera.fov, target_fov, minf(delta * 3.5, 1.0))
+	var boost_bonus: float = CAMERA_BOOST_FOV_BONUS if (core.has_method("is_boosting") and bool(core.call("is_boosting"))) else 0.0
+	var target_fov: float = lerpf(CAMERA_BASE_FOV, CAMERA_MAX_FOV, clampf(mom_ratio * 0.7 + clampf(speed_len / 22.0, 0.0, 0.3), 0.0, 1.0)) + boost_bonus
+	main_camera.fov = lerpf(main_camera.fov, target_fov, minf(delta * 4.5, 1.0))
+	_process_biome_hazards(delta)
 
 
 func _spawn_starter_debris() -> void:
@@ -199,6 +212,136 @@ func _spawn_world_pois() -> void:
 		if int(spec.get("poi_type", 0)) == 4:
 			_strongholds_total += 1
 	EventBus.stronghold_progress_changed.emit(_strongholds_destroyed, _strongholds_total)
+
+
+func _spawn_world_hazards() -> void:
+	if _hazards_container == null or level_builder == null:
+		return
+	var hazard_script: Script = load(HAZARD_SCRIPT_PATH) as Script
+	if hazard_script == null:
+		return
+	var specs: Array[Dictionary] = level_builder.get_hazard_spawn_specs()
+	for spec: Dictionary in specs:
+		var hz_node: Node3D = hazard_script.new() as Node3D
+		if hz_node == null:
+			continue
+		var htype: int = int(spec.get("hazard_type", 0))
+		hz_node.call("configure_hazard", htype)
+		_hazards_container.add_child(hz_node)
+		var raw_pos: Variant = spec.get("pos", Vector3.ZERO)
+		if raw_pos is Vector3:
+			var p: Vector3 = raw_pos as Vector3
+			hz_node.global_position = Vector3(p.x, level_builder.get_terrain_height(p.x, p.z), p.z)
+
+
+func _process_biome_hazards(delta: float) -> void:
+	if _current_mission == null or core == null or not is_instance_valid(core):
+		return
+	var btype: int = _current_mission.biome_type as int
+
+	# Laufende Telegraph-Einschlaege (Steinbruch / Burgbastion) aktualisieren
+	var i: int = _pending_biome_strikes.size() - 1
+	while i >= 0:
+		var strike: Dictionary = _pending_biome_strikes[i]
+		var rem: float = float(strike.get("timer", 0.0)) - delta
+		if rem <= 0.0:
+			var ring_node: Variant = strike.get("marker", null)
+			if is_instance_valid(ring_node):
+				var rn: Node = ring_node as Node
+				if rn != null:
+					rn.queue_free()
+			var spos: Vector3 = strike.get("pos", Vector3.ZERO) as Vector3
+			var stype: int = int(strike.get("type", 0))
+			_resolve_biome_strike(spos, stype)
+			_pending_biome_strikes.remove_at(i)
+		else:
+			strike["timer"] = rem
+		i -= 1
+
+	# Periodische Biom-Ereignisse fuer Missionen 4, 5, 8, 9
+	_biome_hazard_timer -= delta
+	if _biome_hazard_timer > 0.0:
+		return
+
+	var world_bound: float = maxf(MedievalLevelBuilder.get_world_bound(get_tree()) - 12.0, 26.0)
+	match btype:
+		MedievalLevelBuilder.BiomeId.MISTY_FOREST:
+			_biome_hazard_timer = 11.0
+			core.heal(6.0)
+			VisualBuilder.spawn_burst_particles(effects_container, core.global_position + Vector3(0.0, 1.0, 0.0), Color(0.35, 0.92, 0.55, 1.0), 10, 4.5, 0.16)
+		MedievalLevelBuilder.BiomeId.STONE_QUARRY:
+			_biome_hazard_timer = 9.5
+			var ang: float = randf() * TAU
+			var dist: float = randf_range(7.0, 15.0)
+			var sx: float = clampf(core.global_position.x + cos(ang) * dist, -world_bound, world_bound)
+			var sz: float = clampf(core.global_position.z + sin(ang) * dist, -world_bound, world_bound)
+			var target_pos: Vector3 = Vector3(sx, level_builder.get_terrain_height(sx, sz), sz)
+			_spawn_strike_telegraph(target_pos, 4.8, 1.35, 0, Color(0.95, 0.72, 0.25, 1.0))
+		MedievalLevelBuilder.BiomeId.BURNING_FIELDS:
+			_biome_hazard_timer = 10.5
+			var f_ang: float = randf() * TAU
+			var f_dist: float = randf_range(8.0, 16.0)
+			var fx: float = clampf(core.global_position.x + cos(f_ang) * f_dist, -world_bound, world_bound)
+			var fz: float = clampf(core.global_position.z + sin(f_ang) * f_dist, -world_bound, world_bound)
+			var fpos: Vector3 = Vector3(fx, level_builder.get_terrain_height(fx, fz), fz)
+			EventBus.spawn_fire_zone.emit(fpos, 4.4, 5.5, 12.0)
+		MedievalLevelBuilder.BiomeId.CASTLE_BASTION:
+			_biome_hazard_timer = 10.0
+			var c_ang: float = randf() * TAU
+			var c_dist: float = randf_range(6.0, 14.0)
+			var cx: float = clampf(core.global_position.x + cos(c_ang) * c_dist, -world_bound, world_bound)
+			var cz: float = clampf(core.global_position.z + sin(c_ang) * c_dist, -world_bound, world_bound)
+			var cpos: Vector3 = Vector3(cx, level_builder.get_terrain_height(cx, cz), cz)
+			_spawn_strike_telegraph(cpos, 4.4, 1.25, 1, Color(0.96, 0.26, 0.18, 1.0))
+		_:
+			_biome_hazard_timer = 12.0
+
+
+func _spawn_strike_telegraph(world_pos: Vector3, radius: float, delay: float, strike_type: int, tint: Color) -> void:
+	var marker: MeshInstance3D = MeshInstance3D.new()
+	var disc: CylinderMesh = CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.08
+	disc.radial_segments = 18
+	marker.mesh = disc
+	marker.material_override = VisualBuilder.make_material(tint, 1.4, 0.0, 0.5, 0.45)
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effects_container.add_child(marker)
+	marker.global_position = world_pos + Vector3(0.0, 0.08, 0.0)
+	_pending_biome_strikes.append({
+		"pos": world_pos,
+		"timer": delay,
+		"type": strike_type,
+		"marker": marker
+	})
+
+
+func _resolve_biome_strike(origin: Vector3, strike_type: int) -> void:
+	EventBus.heavy_impact_audio.emit(1.15, 75.0)
+	EventBus.camera_shake_requested.emit(0.45, 0.22)
+	var col: Color = Color(0.65, 0.62, 0.58, 1.0) if strike_type == 0 else Color(1.0, 0.42, 0.16, 1.0)
+	VisualBuilder.spawn_burst_particles(effects_container, origin + Vector3(0.0, 0.6, 0.0), col, 16, 8.5, 0.26)
+
+	var rad_sq: float = 4.8 * 4.8
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node):
+			continue
+		var enemy: BaseEnemy = node as BaseEnemy
+		if enemy != null and enemy.global_position.distance_squared_to(origin) <= rad_sq:
+			enemy.take_damage(62.0, Vector3.UP * 2.0, strike_type == 1)
+
+	if core != null and is_instance_valid(core):
+		var cdist_sq: float = Vector3(core.global_position.x - origin.x, 0.0, core.global_position.z - origin.z).length_squared()
+		if cdist_sq <= rad_sq and core.has_method("take_damage"):
+			core.call("take_damage", 12.0, Vector3.ZERO)
+
+	if strike_type == 0:
+		var rock_part: PartData = load("res://parts/resources/castle_merlon.tres") as PartData
+		if rock_part != null:
+			EventBus.spawn_loose_part.emit(rock_part, origin + Vector3(0.0, 0.6, 0.0), Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0)))
+	else:
+		EventBus.spawn_fire_zone.emit(origin, 3.6, 4.0, 11.0)
 
 
 func _on_poi_completed(_poi_id: int, poi_type: int, _title: String, _reward_text: String) -> void:
@@ -347,6 +490,7 @@ func _on_boss_defeated(_boss_name: String) -> void:
 
 
 func _exit_tree() -> void:
+	_pending_biome_strikes.clear()
 	Engine.time_scale = 1.0
 	SoundManager.set_magnet_hum_active(false)
 	if EventBus.spawn_projectile.is_connected(_on_spawn_projectile):
