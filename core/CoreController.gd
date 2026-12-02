@@ -11,6 +11,10 @@ const MIN_SPEED_RATIO: float = 0.36
 const MASS_PENALTY_FACTOR: float = 0.30
 const SOCKET_SPIN_SPEED: float = 0.42
 const ARENA_BOUND: float = 28.8
+const BOUNCE_RESTITUTION: float = 0.42
+const BOUNCE_MIN_NUDGE: float = 1.6
+const BOUNDARY_THUD_MIN_SPEED: float = 4.5
+const BOUNDARY_THUD_COOLDOWN: float = 0.35
 const INVULN_DURATION: float = 0.22
 const CORE_RAM_COOLDOWN: float = 0.4
 const CORE_RAM_DAMAGE: float = 10.0
@@ -69,6 +73,7 @@ var _shrapnel_hold_time: float = 0.0
 var _nova_fired_while_holding: bool = false
 var _dash_timer: float = 0.0
 var _dash_vel: Vector3 = Vector3.ZERO
+var _boundary_thud_cd: float = 0.0
 var _nova_charge_mesh: MeshInstance3D = null
 
 
@@ -161,7 +166,8 @@ func _physics_process(delta: float) -> void:
 	var speed_ratio: float = get_speed_ratio()
 	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus())
 
-	if _dash_timer > 0.0:
+	var is_dashing: bool = _dash_timer > 0.0
+	if is_dashing:
 		velocity.x = _dash_vel.x
 		velocity.z = _dash_vel.z
 	elif move_dir.length_squared() > 0.01:
@@ -179,8 +185,7 @@ func _physics_process(delta: float) -> void:
 	velocity.y = 0.0
 	move_and_slide()
 
-	global_position.x = clampf(global_position.x, -ARENA_BOUND, ARENA_BOUND)
-	global_position.z = clampf(global_position.z, -ARENA_BOUND, ARENA_BOUND)
+	_apply_arena_boundary(delta, input_vec, is_dashing)
 	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + 0.78
 
 	_update_visual_roll(delta)
@@ -191,6 +196,69 @@ func _physics_process(delta: float) -> void:
 
 	socket_manager.rotate_y(SOCKET_SPIN_SPEED * delta)
 	_emit_stats()
+
+
+func _apply_arena_boundary(delta: float, input_vec: Vector2, is_dashing: bool) -> void:
+	_boundary_thud_cd = maxf(_boundary_thud_cd - delta, 0.0)
+	if global_position.x > -ARENA_BOUND and global_position.x < ARENA_BOUND and global_position.z > -ARENA_BOUND and global_position.z < ARENA_BOUND:
+		return
+
+	var res_x: Vector4 = _resolve_boundary_axis(global_position.x, velocity.x, _dash_vel.x, input_vec.x, ARENA_BOUND, is_dashing)
+	var res_z: Vector4 = _resolve_boundary_axis(global_position.z, velocity.z, _dash_vel.z, input_vec.y, ARENA_BOUND, is_dashing)
+
+	global_position.x = res_x.x
+	global_position.z = res_z.x
+	velocity.x = res_x.y
+	velocity.z = res_z.y
+
+	if is_dashing:
+		_dash_vel.x = res_x.z
+		_dash_vel.z = res_z.z
+		if _dash_vel.length_squared() < 4.0:
+			_dash_timer = 0.0
+			_dash_vel = Vector3.ZERO
+		else:
+			velocity.x = _dash_vel.x
+			velocity.z = _dash_vel.z
+
+	var max_impact_speed: float = maxf(res_x.w, res_z.w)
+	if max_impact_speed >= BOUNDARY_THUD_MIN_SPEED and _boundary_thud_cd <= 0.0:
+		_boundary_thud_cd = BOUNDARY_THUD_COOLDOWN
+		var speed_t: float = clampf((max_impact_speed - BOUNDARY_THUD_MIN_SPEED) / 14.0, 0.0, 1.0)
+		EventBus.request_screen_shake.emit(lerpf(0.14, 0.28, speed_t), 0.12)
+		SoundManager.play_sfx("stone_crash", lerpf(-10.0, -4.5, speed_t))
+		_play_core_squash(lerpf(0.40, 0.70, speed_t))
+
+
+func _resolve_boundary_axis(pos: float, vel: float, dash_vel_axis: float, input_axis: float, limit: float, is_dashing: bool) -> Vector4:
+	if pos > -limit and pos < limit:
+		return Vector4(pos, vel, dash_vel_axis, 0.0)
+
+	var clamped_pos: float = clampf(pos, -limit, limit)
+	var wall_normal: float = -1.0 if pos >= limit else 1.0
+	var outward_speed: float = -vel * wall_normal
+	var outward_input: float = -input_axis * wall_normal
+	var new_vel: float = vel
+	var new_dash_vel: float = dash_vel_axis
+	var impact_speed: float = maxf(outward_speed, 0.0)
+
+	if is_dashing:
+		var outward_dash: float = -dash_vel_axis * wall_normal
+		if outward_dash > 0.0:
+			impact_speed = maxf(impact_speed, outward_dash)
+			new_dash_vel = 0.0
+		if outward_speed > 0.0:
+			new_vel = wall_normal * maxf(outward_speed * BOUNCE_RESTITUTION, BOUNCE_MIN_NUDGE)
+	else:
+		if outward_speed > 0.0:
+			var bounced_speed: float = outward_speed * BOUNCE_RESTITUTION
+			if outward_input > 0.05:
+				bounced_speed = maxf(bounced_speed, BOUNCE_MIN_NUDGE)
+			new_vel = wall_normal * bounced_speed
+		elif outward_input > 0.05 and (-new_vel * wall_normal) > -BOUNCE_MIN_NUDGE:
+			new_vel = wall_normal * BOUNCE_MIN_NUDGE
+
+	return Vector4(clamped_pos, new_vel, new_dash_vel, impact_speed)
 
 
 func _read_movement_input() -> Vector2:
