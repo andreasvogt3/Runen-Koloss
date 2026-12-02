@@ -69,9 +69,11 @@ var _last_played_msec: Dictionary = {}
 var _next_player_idx: int = 0
 var _magnet_player: AudioStreamPlayer = null
 var _magnet_active: bool = false
+var _shutting_down: bool = false
 
 
 func _ready() -> void:
+	_shutting_down = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_sounds()
 	_build_player_pool()
@@ -80,7 +82,37 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	stop_all_for_shutdown()
 	_disconnect_event_bus()
+
+
+func stop_all_for_shutdown() -> void:
+	_shutting_down = true
+	_magnet_active = false
+	if _magnet_player != null and is_instance_valid(_magnet_player):
+		if _magnet_player.playing:
+			_magnet_player.stop()
+		_magnet_player.stream = null
+		if _magnet_player.get_parent() == self:
+			remove_child(_magnet_player)
+		_magnet_player.free()
+	_magnet_player = null
+	for p: AudioStreamPlayer in _players:
+		if is_instance_valid(p):
+			if p.playing:
+				p.stop()
+			p.stream = null
+			if p.get_parent() == self:
+				remove_child(p)
+			p.free()
+	_players.clear()
+	_player_base_db.clear()
+	_player_start_msec.clear()
+	_player_priorities.clear()
+	_last_played_msec.clear()
+	_streams.clear()
+	MedievalMaterials.clear_cache()
+	VisualBuilder.clear_cache()
 
 
 func _build_player_pool() -> void:
@@ -164,7 +196,7 @@ func set_master_volume(linear: float) -> void:
 
 
 func play_sfx(sfx_name: String, volume_db: float = -3.0, randomize_pitch: bool = true) -> void:
-	if _players.is_empty():
+	if _shutting_down or _players.is_empty():
 		return
 	var stream: AudioStreamWAV = _resolve_stream(sfx_name)
 	if stream == null:
@@ -239,7 +271,7 @@ func play_sfx(sfx_name: String, volume_db: float = -3.0, randomize_pitch: bool =
 
 
 func set_magnet_hum_active(active: bool) -> void:
-	if _magnet_player == null or not is_instance_valid(_magnet_player):
+	if _shutting_down or _magnet_player == null or not is_instance_valid(_magnet_player):
 		return
 	if active and not _magnet_active:
 		_magnet_active = true
@@ -311,7 +343,11 @@ func _on_part_attached(_part: Node3D, data: Resource, _sock_idx: int) -> void:
 
 
 func _on_shrapnel_fired(_origin: Vector3, _part_count: int) -> void:
-	play_sfx("shrapnel_blast", -1.5)
+	var now_msec: int = Time.get_ticks_msec()
+	var salvo_recent: bool = now_msec - int(_last_played_msec.get("salvo_fire", -10000)) <= 60
+	var nova_recent: bool = now_msec - int(_last_played_msec.get("nova_blast", -10000)) <= 60
+	if not salvo_recent and not nova_recent:
+		play_sfx("shrapnel_blast", -1.5)
 
 
 func _on_core_damaged(current_hp: float, max_hp: float, _amt: float) -> void:

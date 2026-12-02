@@ -67,6 +67,11 @@ static func make_tinted_pbr(mat_type: MatType, tint: Color, emission_strength: f
 	return mat
 
 
+static func clear_cache() -> void:
+	_cache.clear()
+	_tinted_cache.clear()
+
+
 static func _build_material(mat_type: MatType) -> StandardMaterial3D:
 	match mat_type:
 		MatType.WEATHERED_STONE:

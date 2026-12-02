@@ -26,6 +26,7 @@ var _total_steps: int = 0
 var _prev_core_pos: Vector3 = Vector3.ZERO
 var _last_phys_frame: int = 0
 var _initialized_playtest: bool = false
+var _pending_quit_frames: int = -1
 
 
 func _initialize() -> void:
@@ -119,6 +120,13 @@ func _release_all_inputs() -> void:
 
 
 func _process(_delta: float) -> bool:
+	if _pending_quit_frames >= 0:
+		if _pending_quit_frames > 0:
+			_pending_quit_frames -= 1
+			return false
+		_finish_and_quit()
+		return true
+
 	if not _initialized_playtest:
 		_setup_playtest()
 		if _errors > 0:
@@ -143,7 +151,9 @@ func _process(_delta: float) -> bool:
 			_trigger_synergy_test_parts()
 	elif _step_in_mission <= 24:
 		Input.action_release("magnet_pull")
-		Input.action_release("move_forward")
+		Input.action_release("move_right")
+		if _step_in_mission > 18:
+			Input.action_release("move_forward")
 		Input.action_press("move_left")
 		if _step_in_mission == 16:
 			_damage_a_camp()
@@ -199,8 +209,14 @@ func _process(_delta: float) -> bool:
 			if _shrapnel_events < 2:
 				push_error("AutoPlaytest: Expected >=2 shrapnel salvo/nova events, got %d" % _shrapnel_events)
 				_errors += 1
-			_finish_and_quit()
-			return true
+			_release_all_inputs()
+			_cleanup_arena()
+			_arena_scene = null
+			var sound_mgr: Node = root.get_node_or_null("SoundManager")
+			if is_instance_valid(sound_mgr) and sound_mgr.has_method("stop_all_for_shutdown"):
+				sound_mgr.call("stop_all_for_shutdown")
+			_pending_quit_frames = 4
+			return false
 	return false
 
 
@@ -262,6 +278,9 @@ func _finish_and_quit() -> void:
 	_release_all_inputs()
 	_cleanup_arena()
 	_arena_scene = null
+	var sound_mgr: Node = root.get_node_or_null("SoundManager")
+	if is_instance_valid(sound_mgr) and sound_mgr.has_method("stop_all_for_shutdown"):
+		sound_mgr.call("stop_all_for_shutdown")
 	var avg_ms: float = (float(_total_step_us) / float(maxi(_total_steps, 1))) / 1000.0
 	var summary: Dictionary = {
 		"missions_tested": _mission_idx,

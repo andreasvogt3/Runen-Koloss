@@ -445,6 +445,7 @@ func _fire_targeted_salvo(input_vec: Vector2) -> void:
 	var fx_parent: Node = get_tree().current_scene
 	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_RUNE_BLUE, 14, 8.0, 0.18)
 	_play_core_squash(0.95)
+	SoundManager.play_sfx("salvo_fire", -1.5)
 	EventBus.request_screen_shake.emit(0.32, 0.16)
 	EventBus.shrapnel_fired.emit(global_position, fired_count)
 
@@ -461,6 +462,7 @@ func _fire_emergency_nova() -> void:
 	VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, NOVA_RADIUS, VisualBuilder.COL_RUNE_BLUE, 0.45)
 	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_GOLD, 24, 10.5, 0.24)
 	_play_core_squash(1.2)
+	SoundManager.play_sfx("nova_blast", -0.5, false)
 
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(node):

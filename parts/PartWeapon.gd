@@ -19,6 +19,7 @@ const CORE_THREAT_RADIUS: float = 5.5
 const CORE_THREAT_MAX_BONUS: float = 14.0
 const MAX_LEAD_TIME: float = 0.55
 const BUFF_CHECK_INTERVAL: float = 0.30
+const TARGET_SCAN_INTERVAL: float = 0.10
 
 var _data: PartData = null
 var _turret_pivot: Node3D = null
@@ -31,6 +32,9 @@ var _buff_check_timer: float = 0.0
 var _buff_pulse_phase: float = 0.0
 var _cached_crystal_bonus: float = 0.0
 var _cached_fire_rate_mult: float = 1.0
+var _core_ref: Node3D = null
+var _cached_target: Node3D = null
+var _target_scan_timer: float = 0.0
 
 
 func setup(data: PartData, turret_pivot: Node3D, owner_part: Node3D) -> void:
@@ -38,6 +42,8 @@ func setup(data: PartData, turret_pivot: Node3D, owner_part: Node3D) -> void:
 	_turret_pivot = turret_pivot
 	_base_part = owner_part
 	_buff_check_timer = 0.0
+	_cached_target = null
+	_target_scan_timer = randf_range(0.0, TARGET_SCAN_INTERVAL)
 	if _recoil_tween != null and _recoil_tween.is_running():
 		_recoil_tween.kill()
 	if _data != null and _data.fire_rate > 0.0:
@@ -47,19 +53,22 @@ func setup(data: PartData, turret_pivot: Node3D, owner_part: Node3D) -> void:
 func _physics_process(delta: float) -> void:
 	if _data == null or _base_part == null or not is_instance_valid(_base_part):
 		_set_buff_ring_visible(false)
+		_cached_target = null
 		return
 	if _data.category != PartData.PartCategory.RANGED:
 		_set_buff_ring_visible(false)
 		return
 	if not _base_part.has_method("is_attached") or not (_base_part.call("is_attached") as bool):
 		_set_buff_ring_visible(false)
+		_cached_target = null
 		return
 
 	_cooldown_timer = maxf(_cooldown_timer - delta, 0.0)
+	_target_scan_timer = maxf(_target_scan_timer - delta, 0.0)
 	var core_node: Node3D = _get_core_node()
 	_update_buff_feedback(delta, core_node)
 
-	var target: Node3D = _find_priority_target(core_node)
+	var target: Node3D = _get_cached_or_scan_target(core_node)
 	if target == null:
 		return
 
@@ -72,13 +81,32 @@ func _physics_process(delta: float) -> void:
 
 
 func _get_core_node() -> Node3D:
+	if _core_ref != null and is_instance_valid(_core_ref) and _core_ref.is_inside_tree():
+		return _core_ref
 	var cores: Array[Node] = get_tree().get_nodes_in_group("player_core")
 	if cores.is_empty():
+		_core_ref = null
 		return null
 	var raw_core: Node = cores[0]
 	if not is_instance_valid(raw_core):
+		_core_ref = null
 		return null
-	return raw_core as Node3D
+	_core_ref = raw_core as Node3D
+	return _core_ref
+
+
+func _get_cached_or_scan_target(core_node: Node3D) -> Node3D:
+	if _cached_target != null and is_instance_valid(_cached_target) and _cached_target.is_inside_tree():
+		var dead_cached: bool = "_is_dead" in _cached_target and (_cached_target.get("_is_dead") as bool)
+		if not dead_cached:
+			var dx: float = _cached_target.global_position.x - global_position.x
+			var dz: float = _cached_target.global_position.z - global_position.z
+			var max_range_sq: float = _data.projectile_range * _data.projectile_range
+			if (dx * dx + dz * dz) <= max_range_sq and _target_scan_timer > 0.0:
+				return _cached_target
+	_target_scan_timer = TARGET_SCAN_INTERVAL
+	_cached_target = _find_priority_target(core_node)
+	return _cached_target
 
 
 func _find_priority_target(core_node: Node3D) -> Node3D:

@@ -293,6 +293,7 @@ func merge_parts_into_trebuchet(parts_to_merge: Array[BasePart], trebuchet_data:
 			EventBus.part_detached.emit(sacrificed, sac_data, sock_idx)
 
 	kept_part.upgrade_to_data(trebuchet_data, _part_hp_mult)
+	SoundManager.play_sfx("trebuchet_merge", -1.5, false)
 	VisualBuilder.spawn_burst_particles(get_tree().current_scene, kept_part.global_position, VisualBuilder.COL_GOLD, 24, 8.0, 0.25)
 	return kept_part
 

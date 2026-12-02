@@ -1526,3 +1526,26 @@ static func _collect_meshes(node: Node, out: Array[Dictionary]) -> void:
 		out.append({"mesh": mi, "prev": mi.material_override})
 	for child: Node in node.get_children():
 		_collect_meshes(child, out)
+
+
+static func clear_cache() -> void:
+	_flash_mat = null
+	_warm_window_mat = null
+	_core_beacon_mat = null
+	_steel_edge_mat = null
+	_debris_wood_mesh = null
+	_debris_stone_mesh = null
+	_debris_metal_mesh = null
+	_debris_generic_mesh = null
+	_debris_scale_curve = null
+	_burst_spark_mesh = null
+	_burst_ember_mesh = null
+	_burst_dust_mesh = null
+	_burst_spark_scale_curve = null
+	_burst_ember_scale_curve = null
+	_burst_dust_scale_curve = null
+	_burst_spark_mat = null
+	_burst_dust_mat = null
+	_burst_gradient_cache.clear()
+	_shockwave_outer_mesh = null
+	_shockwave_inner_mesh = null
