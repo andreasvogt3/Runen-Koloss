@@ -25,6 +25,9 @@ const COL_CRIMSON: Color = Color(0.722, 0.231, 0.231, 1.0)
 const COL_TENT_CREAM: Color = Color(0.85, 0.8, 0.69, 1.0)
 
 static var _flash_mat: StandardMaterial3D = null
+static var _warm_window_mat: StandardMaterial3D = null
+static var _core_beacon_mat: StandardMaterial3D = null
+static var _steel_edge_mat: StandardMaterial3D = null
 
 
 static func make_material(
@@ -58,6 +61,24 @@ static func get_flash_material() -> StandardMaterial3D:
 	return _flash_mat
 
 
+static func _get_warm_window_mat() -> StandardMaterial3D:
+	if _warm_window_mat == null:
+		_warm_window_mat = make_material(Color(1.0, 0.76, 0.34, 1.0), 1.25, 0.0, 0.28)
+	return _warm_window_mat
+
+
+static func _get_core_beacon_mat() -> StandardMaterial3D:
+	if _core_beacon_mat == null:
+		_core_beacon_mat = make_material(Color(0.54, 0.92, 1.0, 1.0), 2.8, 0.1, 0.14)
+	return _core_beacon_mat
+
+
+static func _get_steel_edge_mat() -> StandardMaterial3D:
+	if _steel_edge_mat == null:
+		_steel_edge_mat = make_material(Color(0.76, 0.80, 0.86, 1.0), 0.04, 0.88, 0.24)
+	return _steel_edge_mat
+
+
 static func apply_lighting_preset(world_env: WorldEnvironment, sun: DirectionalLight3D, preset: int) -> void:
 	if world_env == null or sun == null:
 		return
@@ -67,90 +88,137 @@ static func apply_lighting_preset(world_env: WorldEnvironment, sun: DirectionalL
 		world_env.environment = env
 
 	var sky: Sky = env.sky
-	var sky_mat: ProceduralSkyMaterial = sky.sky_material as ProceduralSkyMaterial if sky != null else null
+	var sky_mat: ProceduralSkyMaterial = null
+	if sky != null and is_instance_valid(sky) and is_instance_valid(sky.sky_material):
+		sky_mat = sky.sky_material as ProceduralSkyMaterial
 	if sky_mat == null:
 		sky_mat = ProceduralSkyMaterial.new()
 		sky = Sky.new()
 		sky.sky_material = sky_mat
 		env.sky = sky
 
+	sky_mat.sky_curve = 0.16
+	sky_mat.ground_curve = 0.08
+	sky_mat.sun_angle_max = 28.0
+
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.72
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.02
+
+	# Glow so abgestimmt, dass nur Runen, Feuer, Laternen und Einschlaege leicht strahlen
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.15
+	env.glow_normalized = true
+	env.glow_hdr_threshold = 1.05
+	env.glow_intensity = 0.46
+	env.glow_bloom = 0.12
+
+	# Depth-Nebel schont die zentrale Kampfarena (Kamera-Abstand ~25-34 m) und rahmt den Horizont ein
 	env.fog_enabled = true
-	env.fog_sky_affect = 0.25
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_sky_affect = 0.22
+	env.fog_depth_curve = 1.15
+
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.6
+	sun.shadow_blur = 1.25
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.1
 
 	match preset:
 		LightingPreset.SUNNY_MEADOW:
-			sky_mat.sky_top_color = Color(0.24, 0.46, 0.72, 1.0)
-			sky_mat.sky_horizon_color = Color(0.76, 0.84, 0.88, 1.0)
-			sky_mat.ground_horizon_color = Color(0.42, 0.52, 0.36, 1.0)
-			sun.light_color = Color(1.0, 0.96, 0.88, 1.0)
-			sun.light_energy = 1.45
+			sky_mat.sky_top_color = Color(0.21, 0.45, 0.76, 1.0)
+			sky_mat.sky_horizon_color = Color(0.78, 0.87, 0.92, 1.0)
+			sky_mat.ground_horizon_color = Color(0.42, 0.54, 0.36, 1.0)
+			sun.light_color = Color(1.0, 0.96, 0.87, 1.0)
+			sun.light_energy = 1.62
 			sun.rotation_degrees = Vector3(-52.0, 35.0, 0.0)
-			env.ambient_light_energy = 0.62
-			env.fog_light_color = Color(0.74, 0.80, 0.82, 1.0)
-			env.fog_density = 0.0055
+			env.ambient_light_color = Color(0.62, 0.78, 0.96, 1.0)
+			env.ambient_light_energy = 0.56
+			env.glow_intensity = 0.42
+			env.fog_light_color = Color(0.76, 0.84, 0.88, 1.0)
+			env.fog_depth_begin = 44.0
+			env.fog_depth_end = 135.0
+			env.fog_density = 0.42
 
 		LightingPreset.OVERCAST_MIST:
-			sky_mat.sky_top_color = Color(0.32, 0.37, 0.42, 1.0)
-			sky_mat.sky_horizon_color = Color(0.56, 0.60, 0.62, 1.0)
-			sky_mat.ground_horizon_color = Color(0.30, 0.36, 0.32, 1.0)
-			sun.light_color = Color(0.84, 0.89, 0.94, 1.0)
-			sun.light_energy = 0.92
+			sky_mat.sky_top_color = Color(0.30, 0.36, 0.43, 1.0)
+			sky_mat.sky_horizon_color = Color(0.58, 0.63, 0.66, 1.0)
+			sky_mat.ground_horizon_color = Color(0.28, 0.35, 0.31, 1.0)
+			sun.light_color = Color(0.86, 0.91, 0.97, 1.0)
+			sun.light_energy = 1.08
 			sun.rotation_degrees = Vector3(-48.0, 22.0, 0.0)
-			env.ambient_light_energy = 0.58
-			env.fog_light_color = Color(0.52, 0.57, 0.59, 1.0)
-			env.fog_density = 0.0155
+			env.ambient_light_color = Color(0.54, 0.62, 0.70, 1.0)
+			env.ambient_light_energy = 0.54
+			env.glow_intensity = 0.50
+			env.fog_light_color = Color(0.54, 0.60, 0.63, 1.0)
+			env.fog_depth_begin = 32.0
+			env.fog_depth_end = 86.0
+			env.fog_density = 0.62
 
 		LightingPreset.DUSK_RUINS:
-			sky_mat.sky_top_color = Color(0.26, 0.22, 0.38, 1.0)
-			sky_mat.sky_horizon_color = Color(0.78, 0.44, 0.36, 1.0)
-			sky_mat.ground_horizon_color = Color(0.32, 0.26, 0.26, 1.0)
-			sun.light_color = Color(1.0, 0.64, 0.45, 1.0)
-			sun.light_energy = 1.15
+			sky_mat.sky_top_color = Color(0.21, 0.18, 0.36, 1.0)
+			sky_mat.sky_horizon_color = Color(0.80, 0.44, 0.35, 1.0)
+			sky_mat.ground_horizon_color = Color(0.30, 0.23, 0.25, 1.0)
+			sun.light_color = Color(1.0, 0.62, 0.42, 1.0)
+			sun.light_energy = 1.32
 			sun.rotation_degrees = Vector3(-34.0, -45.0, 0.0)
-			env.ambient_light_energy = 0.48
-			env.fog_light_color = Color(0.58, 0.40, 0.38, 1.0)
-			env.fog_density = 0.0095
+			env.ambient_light_color = Color(0.44, 0.38, 0.60, 1.0)
+			env.ambient_light_energy = 0.46
+			env.glow_intensity = 0.58
+			env.glow_bloom = 0.16
+			env.fog_light_color = Color(0.56, 0.38, 0.42, 1.0)
+			env.fog_depth_begin = 36.0
+			env.fog_depth_end = 104.0
+			env.fog_density = 0.52
 
 		LightingPreset.HARVEST_SUNSET:
-			sky_mat.sky_top_color = Color(0.34, 0.32, 0.52, 1.0)
-			sky_mat.sky_horizon_color = Color(0.95, 0.60, 0.28, 1.0)
-			sky_mat.ground_horizon_color = Color(0.55, 0.42, 0.22, 1.0)
-			sun.light_color = Color(1.0, 0.74, 0.38, 1.0)
-			sun.light_energy = 1.42
+			sky_mat.sky_top_color = Color(0.30, 0.28, 0.50, 1.0)
+			sky_mat.sky_horizon_color = Color(0.96, 0.58, 0.26, 1.0)
+			sky_mat.ground_horizon_color = Color(0.54, 0.39, 0.20, 1.0)
+			sun.light_color = Color(1.0, 0.72, 0.35, 1.0)
+			sun.light_energy = 1.56
 			sun.rotation_degrees = Vector3(-30.0, 58.0, 0.0)
-			env.ambient_light_energy = 0.55
-			env.fog_light_color = Color(0.84, 0.56, 0.30, 1.0)
-			env.fog_density = 0.0085
+			env.ambient_light_color = Color(0.62, 0.46, 0.52, 1.0)
+			env.ambient_light_energy = 0.50
+			env.glow_intensity = 0.50
+			env.fog_light_color = Color(0.84, 0.54, 0.28, 1.0)
+			env.fog_depth_begin = 38.0
+			env.fog_depth_end = 112.0
+			env.fog_density = 0.48
 
 		LightingPreset.NIGHT_TORCHLIGHT:
-			sky_mat.sky_top_color = Color(0.05, 0.07, 0.14, 1.0)
-			sky_mat.sky_horizon_color = Color(0.16, 0.20, 0.30, 1.0)
-			sky_mat.ground_horizon_color = Color(0.10, 0.12, 0.16, 1.0)
-			sun.light_color = Color(0.56, 0.66, 0.90, 1.0)
-			sun.light_energy = 0.58
+			sky_mat.sky_top_color = Color(0.04, 0.06, 0.13, 1.0)
+			sky_mat.sky_horizon_color = Color(0.14, 0.19, 0.31, 1.0)
+			sky_mat.ground_horizon_color = Color(0.08, 0.10, 0.16, 1.0)
+			sun.light_color = Color(0.56, 0.68, 0.96, 1.0)
+			sun.light_energy = 0.78
 			sun.rotation_degrees = Vector3(-56.0, -30.0, 0.0)
-			env.ambient_light_energy = 0.32
-			env.fog_light_color = Color(0.12, 0.15, 0.22, 1.0)
-			env.fog_density = 0.011
+			env.ambient_light_color = Color(0.22, 0.30, 0.48, 1.0)
+			env.ambient_light_energy = 0.36
+			env.glow_intensity = 0.68
+			env.glow_bloom = 0.18
+			env.fog_light_color = Color(0.10, 0.14, 0.23, 1.0)
+			env.fog_depth_begin = 36.0
+			env.fog_depth_end = 96.0
+			env.fog_density = 0.55
 
 		_:
 			# GOLDEN_HOUR default
-			sky_mat.sky_top_color = Color(0.28, 0.44, 0.62, 1.0)
-			sky_mat.sky_horizon_color = Color(0.86, 0.78, 0.64, 1.0)
-			sky_mat.ground_horizon_color = Color(0.45, 0.48, 0.34, 1.0)
-			sun.light_color = Color(1.0, 0.89, 0.72, 1.0)
-			sun.light_energy = 1.48
+			sky_mat.sky_top_color = Color(0.24, 0.42, 0.64, 1.0)
+			sky_mat.sky_horizon_color = Color(0.88, 0.77, 0.60, 1.0)
+			sky_mat.ground_horizon_color = Color(0.45, 0.47, 0.33, 1.0)
+			sun.light_color = Color(1.0, 0.89, 0.69, 1.0)
+			sun.light_energy = 1.58
 			sun.rotation_degrees = Vector3(-44.0, 40.0, 0.0)
-			env.ambient_light_energy = 0.58
-			env.fog_light_color = Color(0.78, 0.74, 0.64, 1.0)
-			env.fog_density = 0.0065
+			env.ambient_light_color = Color(0.58, 0.68, 0.86, 1.0)
+			env.ambient_light_energy = 0.54
+			env.glow_intensity = 0.46
+			env.fog_light_color = Color(0.79, 0.73, 0.61, 1.0)
+			env.fog_depth_begin = 40.0
+			env.fog_depth_end = 122.0
+			env.fog_density = 0.46
 
 
 static func _add_mesh(
@@ -160,7 +228,8 @@ static func _add_mesh(
 	pos: Vector3 = Vector3.ZERO,
 	rot_deg: Vector3 = Vector3.ZERO,
 	scale_vec: Vector3 = Vector3.ONE,
-	node_name: String = ""
+	node_name: String = "",
+	cast_shadows: bool = true
 ) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	if not node_name.is_empty():
@@ -170,7 +239,7 @@ static func _add_mesh(
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
 	mi.scale = scale_vec
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -205,43 +274,117 @@ static func _prism(size: Vector3) -> PrismMesh:
 	return m
 
 
+static func _add_shuttered_window(
+	parent: Node3D,
+	pos: Vector3,
+	rot_y: float = 0.0,
+	scale_xy: Vector2 = Vector2.ONE
+) -> void:
+	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var glass_mat: StandardMaterial3D = _get_warm_window_mat()
+	var holder: Node3D = Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	holder.scale = Vector3(scale_xy.x, scale_xy.y, 1.0)
+	parent.add_child(holder)
+
+	_add_mesh(holder, _box(Vector3(0.44, 0.50, 0.08)), oak_mat, Vector3.ZERO)
+	_add_mesh(holder, _box(Vector3(0.32, 0.36, 0.09)), glass_mat, Vector3(0.0, 0.0, 0.01), Vector3.ZERO, Vector3.ONE, "", false)
+	_add_mesh(holder, _box(Vector3(0.05, 0.38, 0.11)), oak_mat, Vector3.ZERO)
+	_add_mesh(holder, _box(Vector3(0.38, 0.05, 0.11)), oak_mat, Vector3.ZERO)
+	# Geoeffnete Holzlaeden links und rechts
+	_add_mesh(holder, _box(Vector3(0.14, 0.42, 0.07)), oak_mat, Vector3(-0.27, 0.0, 0.02), Vector3(0.0, -18.0, 0.0))
+	_add_mesh(holder, _box(Vector3(0.14, 0.42, 0.07)), oak_mat, Vector3(0.27, 0.0, 0.02), Vector3(0.0, 18.0, 0.0))
+
+
+static func _add_wall_lantern(parent: Node3D, pos: Vector3, bracket_offset: Vector3) -> void:
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var glow_mat: StandardMaterial3D = _get_warm_window_mat()
+	_add_mesh(parent, _box(Vector3(absf(bracket_offset.x) + 0.14, 0.06, absf(bracket_offset.z) + 0.14)), iron_mat, pos - bracket_offset * 0.45)
+	_add_mesh(parent, _box(Vector3(0.16, 0.22, 0.16)), glow_mat, pos, Vector3.ZERO, Vector3.ONE, "", false)
+	_add_mesh(parent, _prism(Vector3(0.22, 0.10, 0.22)), iron_mat, pos + Vector3(0.0, 0.15, 0.0))
+
+
+static func _add_pennant_flag(
+	parent: Node3D,
+	pole_base: Vector3,
+	pole_height: float,
+	banner_mat: StandardMaterial3D,
+	dir_sign: float = 1.0
+) -> void:
+	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
+	_add_mesh(parent, _cyl(0.055, 0.075, pole_height, 6), oak_mat, pole_base + Vector3(0.0, pole_height * 0.5, 0.0))
+	_add_mesh(parent, _sphere(0.10, 8, 6), gold_mat, pole_base + Vector3(0.0, pole_height + 0.06, 0.0))
+	_add_mesh(parent, _box(Vector3(0.62, 0.36, 0.05)), banner_mat, pole_base + Vector3(0.32 * dir_sign, pole_height - 0.24, 0.0))
+	_add_mesh(parent, _prism(Vector3(0.32, 0.34, 0.05)), banner_mat, pole_base + Vector3(0.76 * dir_sign, pole_height - 0.24, 0.0), Vector3(0.0, 0.0, -90.0 * dir_sign))
+
+
+static func _add_iron_corner_brackets(
+	parent: Node3D,
+	half_x: float,
+	half_z: float,
+	y_levels: Array[float],
+	iron_mat: StandardMaterial3D
+) -> void:
+	for y_val: float in y_levels:
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				_add_mesh(parent, _box(Vector3(0.24, 0.22, 0.24)), iron_mat, Vector3(sx * half_x, y_val, sz * half_z))
+
+
 static func build_core_visual(parent: Node3D) -> void:
 	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
 	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
 	var rune_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
+	var beacon_mat: StandardMaterial3D = _get_core_beacon_mat()
 
-	_add_mesh(parent, _sphere(0.76, 16, 10), stone_mat, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, "CoreBody")
-	_add_mesh(parent, _cyl(0.80, 0.80, 0.22, 14), iron_mat, Vector3.ZERO, Vector3.ZERO)
-	_add_mesh(parent, _cyl(0.83, 0.83, 0.10, 14), gold_mat, Vector3.ZERO, Vector3.ZERO)
-	_add_mesh(parent, _cyl(0.80, 0.80, 0.18, 14), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-	_add_mesh(parent, _cyl(0.83, 0.83, 0.09, 14), gold_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-	_add_mesh(parent, _cyl(0.80, 0.80, 0.18, 14), iron_mat, Vector3.ZERO, Vector3(0.0, 0.0, 90.0))
+	_add_mesh(parent, _sphere(0.78, 16, 10), stone_mat, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, "CoreBody")
 
+	# Gravierte Eisen-/Gold-Baender mit eingearbeiteten Runen-Leuchtstreifen in allen 3 Ebenen
+	for rot_vec: Vector3 in [Vector3.ZERO, Vector3(90.0, 0.0, 0.0), Vector3(0.0, 0.0, 90.0)]:
+		_add_mesh(parent, _cyl(0.82, 0.82, 0.24, 16), iron_mat, Vector3.ZERO, rot_vec)
+		_add_mesh(parent, _cyl(0.845, 0.845, 0.11, 16), gold_mat, Vector3.ZERO, rot_vec)
+		_add_mesh(parent, _cyl(0.86, 0.86, 0.045, 16), rune_mat, Vector3.ZERO, rot_vec, Vector3.ONE, "", false)
+
+	# Aequatoriale & untere Runen-Studs fuer klares Zentrum aus jedem Winkel
 	var stud_offsets: Array[Vector3] = [
-		Vector3(0.0, 0.77, 0.0),
-		Vector3(0.0, -0.77, 0.0),
-		Vector3(0.77, 0.0, 0.0),
-		Vector3(-0.77, 0.0, 0.0),
-		Vector3(0.0, 0.0, 0.77),
-		Vector3(0.0, 0.0, -0.77)
+		Vector3(0.0, -0.79, 0.0),
+		Vector3(0.80, 0.0, 0.0),
+		Vector3(-0.80, 0.0, 0.0),
+		Vector3(0.0, 0.0, 0.80),
+		Vector3(0.0, 0.0, -0.80)
 	]
 	for offset: Vector3 in stud_offsets:
-		_add_mesh(parent, _box(Vector3(0.24, 0.24, 0.24)), rune_mat, offset, Vector3(45.0, 45.0, 0.0))
+		_add_mesh(parent, _box(Vector3(0.24, 0.24, 0.24)), rune_mat, offset, Vector3(45.0, 45.0, 0.0), Vector3.ONE, "", false)
+
+	# Erhoehte Runen-Krone + leuchtendes Kern-Auge auf der Oberseite (bleibt unter 3 Ruestungsringen lesbar)
+	_add_mesh(parent, _cyl(0.42, 0.50, 0.14, 8), gold_mat, Vector3(0.0, 0.78, 0.0))
+	_add_mesh(parent, _cyl(0.32, 0.38, 0.10, 8), iron_mat, Vector3(0.0, 0.85, 0.0))
+	_add_mesh(parent, _sphere(0.27, 12, 8), beacon_mat, Vector3(0.0, 0.94, 0.0), Vector3.ZERO, Vector3.ONE, "CoreEye", false)
+	for crown_ang: float in [0.0, 90.0, 180.0, 270.0]:
+		var rad: float = deg_to_rad(crown_ang)
+		var cx: float = cos(rad) * 0.44
+		var cz: float = sin(rad) * 0.44
+		_add_mesh(parent, _prism(Vector3(0.16, 0.28, 0.16)), rune_mat, Vector3(cx, 0.94, cz), Vector3(0.0, -crown_ang, -22.0), Vector3.ONE, "", false)
+
+	# Dezenter Boden-Positionsmarker unter dem Kern fuer praezises Ausweichen
+	var foot_mat: StandardMaterial3D = make_material(COL_RUNE_BLUE, 1.5, 0.0, 0.35, 0.30)
+	_add_mesh(parent, _cyl(0.95, 0.95, 0.03, 24), foot_mat, Vector3(0.0, -0.44, 0.0), Vector3.ZERO, Vector3.ONE, "CoreFootBeacon", false)
 
 	var core_light: OmniLight3D = OmniLight3D.new()
 	core_light.light_color = COL_RUNE_BLUE
-	core_light.light_energy = 1.35
-	core_light.omni_range = 6.5
-	core_light.position = Vector3(0.0, 0.6, 0.0)
+	core_light.light_energy = 1.65
+	core_light.omni_range = 7.2
+	core_light.position = Vector3(0.0, 0.85, 0.0)
 	parent.add_child(core_light)
 
 
 static func build_magnet_aura(parent: Node3D) -> MeshInstance3D:
 	var aura_mat: StandardMaterial3D = make_material(COL_RUNE_BLUE, 1.6, 0.0, 0.45, 0.24)
 	var mesh: CylinderMesh = _cyl(1.0, 1.0, 0.05, 32)
-	var mi: MeshInstance3D = _add_mesh(parent, mesh, aura_mat, Vector3(0.0, -0.45, 0.0), Vector3.ZERO, Vector3.ONE, "AuraDisc")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi: MeshInstance3D = _add_mesh(parent, mesh, aura_mat, Vector3(0.0, -0.45, 0.0), Vector3.ZERO, Vector3.ONE, "AuraDisc", false)
 	return mi
 
 
@@ -254,131 +397,194 @@ static func build_part_visual(parent: Node3D, data: PartData) -> Node3D:
 	var rune_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.RUNE_GLOW)
 	var fire_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FIRE_GLOW)
 	var cloth_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.PLASTER_HALF_TIMBER)
+	var steel_mat: StandardMaterial3D = _get_steel_edge_mat()
+	var beacon_mat: StandardMaterial3D = _get_core_beacon_mat()
 
 	match data.mesh_type:
 		PartData.MeshType.PALISADE:
-			for x_off: float in [-0.30, 0.0, 0.30]:
-				_add_mesh(parent, _cyl(0.11, 0.13, 0.88, 8), oak_mat, Vector3(x_off, 0.0, 0.0))
-				_add_mesh(parent, _prism(Vector3(0.22, 0.28, 0.22)), oak_mat, Vector3(x_off, 0.56, 0.0))
-			_add_mesh(parent, _box(Vector3(0.92, 0.14, 0.16)), dark_wood, Vector3(0.0, 0.18, 0.08))
-			_add_mesh(parent, _box(Vector3(0.92, 0.14, 0.16)), dark_wood, Vector3(0.0, -0.18, 0.08))
-			_add_mesh(parent, _box(Vector3(0.96, 0.07, 0.19)), iron_mat, Vector3(0.0, 0.18, 0.09))
+			var log_offsets: Array[float] = [-0.30, 0.0, 0.30]
+			var log_tilts: Array[float] = [7.0, 0.0, -7.0]
+			for i: int in range(3):
+				var x_off: float = log_offsets[i]
+				var tilt: float = log_tilts[i]
+				_add_mesh(parent, _cyl(0.11, 0.135, 0.86, 8), oak_mat, Vector3(x_off, -0.02, 0.0), Vector3(0.0, 0.0, tilt))
+				_add_mesh(parent, _prism(Vector3(0.24, 0.34, 0.24)), oak_mat, Vector3(x_off * 1.08, 0.54, 0.0), Vector3(0.0, 0.0, tilt))
+				_add_mesh(parent, _prism(Vector3(0.13, 0.16, 0.13)), steel_mat, Vector3(x_off * 1.11, 0.68, 0.0), Vector3(0.0, 0.0, tilt))
+			_add_mesh(parent, _box(Vector3(0.96, 0.14, 0.17)), dark_wood, Vector3(0.0, 0.17, 0.07))
+			_add_mesh(parent, _box(Vector3(0.94, 0.14, 0.17)), dark_wood, Vector3(0.0, -0.20, 0.07))
+			_add_mesh(parent, _box(Vector3(1.00, 0.07, 0.20)), iron_mat, Vector3(0.0, 0.17, 0.08))
+			for stud_x: float in [-0.30, 0.0, 0.30]:
+				_add_mesh(parent, _sphere(0.055, 6, 4), gold_mat, Vector3(stud_x, 0.17, 0.17))
 			return parent
 
 		PartData.MeshType.WOOD_SHIELD:
-			_add_mesh(parent, _box(Vector3(0.94, 0.98, 0.15)), oak_mat, Vector3(0.0, 0.05, 0.0))
-			_add_mesh(parent, _box(Vector3(1.0, 0.11, 0.19)), iron_mat, Vector3(0.0, 0.49, 0.0))
-			_add_mesh(parent, _box(Vector3(1.0, 0.11, 0.19)), iron_mat, Vector3(0.0, -0.39, 0.0))
-			_add_mesh(parent, _box(Vector3(0.12, 0.98, 0.18)), iron_mat, Vector3(0.0, 0.05, 0.01))
-			_add_mesh(parent, _sphere(0.18, 10, 6), gold_mat, Vector3(0.0, 0.05, 0.11))
+			# Gewölbte Pavise-Silhouette durch angeschraegte Seitenfluegel
+			_add_mesh(parent, _box(Vector3(0.60, 0.98, 0.15)), oak_mat, Vector3(0.0, 0.04, 0.02))
+			_add_mesh(parent, _box(Vector3(0.28, 0.94, 0.14)), oak_mat, Vector3(-0.37, 0.04, -0.04), Vector3(0.0, 22.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.28, 0.94, 0.14)), oak_mat, Vector3(0.37, 0.04, -0.04), Vector3(0.0, -22.0, 0.0))
+			_add_mesh(parent, _box(Vector3(1.02, 0.11, 0.20)), iron_mat, Vector3(0.0, 0.49, 0.0))
+			_add_mesh(parent, _box(Vector3(1.02, 0.11, 0.20)), iron_mat, Vector3(0.0, -0.40, 0.0))
+			_add_mesh(parent, _box(Vector3(0.13, 0.98, 0.18)), iron_mat, Vector3(0.0, 0.04, 0.04))
+			_add_mesh(parent, _cyl(0.22, 0.22, 0.08, 10), iron_mat, Vector3(0.0, 0.04, 0.10), Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _sphere(0.17, 10, 6), gold_mat, Vector3(0.0, 0.04, 0.14))
 			return parent
 
 		PartData.MeshType.CASTLE_MERLON:
-			_add_mesh(parent, _box(Vector3(0.98, 0.74, 0.68)), stone_mat, Vector3(0.0, -0.04, 0.0))
-			_add_mesh(parent, _box(Vector3(0.34, 0.36, 0.72)), stone_mat, Vector3(-0.32, 0.48, 0.0))
-			_add_mesh(parent, _box(Vector3(0.34, 0.36, 0.72)), stone_mat, Vector3(0.32, 0.48, 0.0))
-			_add_mesh(parent, _box(Vector3(1.04, 0.10, 0.74)), iron_mat, Vector3(0.0, -0.34, 0.0))
-			_add_mesh(parent, _box(Vector3(0.22, 0.22, 0.72)), rune_mat, Vector3(0.0, -0.02, 0.0))
+			_add_mesh(parent, _box(Vector3(1.06, 0.20, 0.78)), iron_mat, Vector3(0.0, -0.34, 0.0))
+			_add_mesh(parent, _box(Vector3(0.96, 0.64, 0.68)), stone_mat, Vector3(0.0, -0.04, 0.0))
+			for mx: float in [-0.32, 0.32]:
+				_add_mesh(parent, _box(Vector3(0.33, 0.36, 0.70)), stone_mat, Vector3(mx, 0.45, 0.0))
+				_add_mesh(parent, _box(Vector3(0.39, 0.10, 0.76)), iron_mat, Vector3(mx, 0.64, 0.0))
+			_add_mesh(parent, _box(Vector3(0.24, 0.24, 0.72)), rune_mat, Vector3(0.0, 0.02, 0.0), Vector3(0.0, 0.0, 45.0), Vector3.ONE, "", false)
+			_add_mesh(parent, _box(Vector3(0.32, 0.09, 0.74)), gold_mat, Vector3(0.0, 0.26, 0.0))
 			return parent
 
 		PartData.MeshType.MILLSTONE:
-			_add_mesh(parent, _cyl(0.58, 0.58, 0.36, 14), stone_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-			_add_mesh(parent, _cyl(0.62, 0.62, 0.14, 14), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-			_add_mesh(parent, _cyl(0.18, 0.18, 0.44, 8), dark_wood, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-			_add_mesh(parent, _box(Vector3(0.86, 0.10, 0.40)), iron_mat, Vector3.ZERO)
+			_add_mesh(parent, _cyl(0.57, 0.57, 0.34, 16), stone_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _cyl(0.62, 0.62, 0.16, 16), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.96, 0.11, 0.38)), iron_mat, Vector3.ZERO)
+			_add_mesh(parent, _box(Vector3(0.11, 0.96, 0.38)), iron_mat, Vector3.ZERO)
+			_add_mesh(parent, _cyl(0.20, 0.20, 0.42, 8), dark_wood, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _cyl(0.10, 0.10, 0.48, 8), gold_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
 			return parent
 
 		PartData.MeshType.BALLISTA:
-			_add_mesh(parent, _cyl(0.46, 0.54, 0.22, 10), dark_wood, Vector3(0.0, -0.28, 0.0))
-			_add_mesh(parent, _cyl(0.50, 0.50, 0.08, 10), iron_mat, Vector3(0.0, -0.18, 0.0))
+			_add_mesh(parent, _cyl(0.46, 0.56, 0.22, 10), dark_wood, Vector3(0.0, -0.28, 0.0))
+			_add_mesh(parent, _cyl(0.50, 0.50, 0.08, 10), gold_mat, Vector3(0.0, -0.17, 0.0))
 			var pivot: Node3D = Node3D.new()
 			pivot.name = "TurretPivot"
 			pivot.position = Vector3(0.0, 0.04, 0.0)
 			parent.add_child(pivot)
-			_add_mesh(pivot, _box(Vector3(0.22, 0.18, 1.02)), oak_mat, Vector3(0.0, 0.0, 0.12))
-			_add_mesh(pivot, _box(Vector3(1.06, 0.10, 0.14)), dark_wood, Vector3(0.0, 0.05, 0.46))
-			_add_mesh(pivot, _box(Vector3(0.98, 0.03, 0.03)), cloth_mat, Vector3(0.0, 0.08, 0.12))
-			_add_mesh(pivot, _box(Vector3(0.09, 0.09, 0.98)), iron_mat, Vector3(0.0, 0.12, 0.28))
-			_add_mesh(pivot, _prism(Vector3(0.16, 0.22, 0.16)), gold_mat, Vector3(0.0, 0.12, 0.80), Vector3(90.0, 0.0, 0.0))
+			_add_mesh(pivot, _box(Vector3(0.22, 0.18, 1.06)), oak_mat, Vector3(0.0, 0.0, 0.10))
+			# Gepfeilte Torsions-Wurfarme & Torsions-Trommeln links/rechts
+			_add_mesh(pivot, _box(Vector3(0.56, 0.10, 0.14)), dark_wood, Vector3(-0.30, 0.05, 0.42), Vector3(0.0, 22.0, 0.0))
+			_add_mesh(pivot, _box(Vector3(0.56, 0.10, 0.14)), dark_wood, Vector3(0.30, 0.05, 0.42), Vector3(0.0, -22.0, 0.0))
+			_add_mesh(pivot, _cyl(0.11, 0.11, 0.22, 8), iron_mat, Vector3(-0.24, 0.06, 0.46))
+			_add_mesh(pivot, _cyl(0.11, 0.11, 0.22, 8), iron_mat, Vector3(0.24, 0.06, 0.46))
+			# Gespannte V-Sehne + geladener Bolzen mit Gold-Spitze
+			_add_mesh(pivot, _box(Vector3(0.58, 0.03, 0.03)), cloth_mat, Vector3(-0.27, 0.09, 0.18), Vector3(0.0, -28.0, 0.0))
+			_add_mesh(pivot, _box(Vector3(0.58, 0.03, 0.03)), cloth_mat, Vector3(0.27, 0.09, 0.18), Vector3(0.0, 28.0, 0.0))
+			_add_mesh(pivot, _box(Vector3(0.08, 0.08, 0.98)), steel_mat, Vector3(0.0, 0.12, 0.28))
+			_add_mesh(pivot, _prism(Vector3(0.18, 0.26, 0.18)), gold_mat, Vector3(0.0, 0.12, 0.84), Vector3(90.0, 0.0, 0.0))
 			return pivot
 
 		PartData.MeshType.CATAPULT:
-			_add_mesh(parent, _box(Vector3(0.88, 0.22, 0.92)), dark_wood, Vector3(0.0, -0.26, 0.0))
+			_add_mesh(parent, _box(Vector3(0.92, 0.20, 0.96)), dark_wood, Vector3(0.0, -0.26, 0.0))
+			_add_mesh(parent, _box(Vector3(0.98, 0.10, 0.22)), iron_mat, Vector3(0.0, -0.24, 0.36))
+			_add_mesh(parent, _box(Vector3(0.98, 0.10, 0.22)), iron_mat, Vector3(0.0, -0.24, -0.36))
 			var pivot_cat: Node3D = Node3D.new()
 			pivot_cat.name = "TurretPivot"
 			parent.add_child(pivot_cat)
-			_add_mesh(pivot_cat, _box(Vector3(0.13, 0.52, 0.16)), oak_mat, Vector3(-0.30, 0.06, 0.0))
-			_add_mesh(pivot_cat, _box(Vector3(0.13, 0.52, 0.16)), oak_mat, Vector3(0.30, 0.06, 0.0))
-			_add_mesh(pivot_cat, _cyl(0.07, 0.07, 0.72, 8), iron_mat, Vector3(0.0, 0.24, 0.0), Vector3(0.0, 0.0, 90.0))
-			_add_mesh(pivot_cat, _box(Vector3(0.14, 0.12, 0.92)), oak_mat, Vector3(0.0, 0.22, -0.15), Vector3(32.0, 0.0, 0.0))
-			_add_mesh(pivot_cat, _cyl(0.24, 0.16, 0.20, 10), iron_mat, Vector3(0.0, 0.44, -0.46))
-			_add_mesh(pivot_cat, _sphere(0.18, 8, 6), stone_mat, Vector3(0.0, 0.55, -0.46))
+			_add_mesh(pivot_cat, _box(Vector3(0.13, 0.58, 0.16)), oak_mat, Vector3(-0.32, 0.08, 0.04))
+			_add_mesh(pivot_cat, _box(Vector3(0.13, 0.58, 0.16)), oak_mat, Vector3(0.32, 0.08, 0.04))
+			_add_mesh(pivot_cat, _box(Vector3(0.76, 0.13, 0.14)), dark_wood, Vector3(0.0, 0.42, 0.08))
+			_add_mesh(pivot_cat, _cyl(0.08, 0.08, 0.76, 8), iron_mat, Vector3(0.0, 0.12, 0.0), Vector3(0.0, 0.0, 90.0))
+			_add_mesh(pivot_cat, _box(Vector3(0.14, 0.12, 0.96)), oak_mat, Vector3(0.0, 0.22, -0.16), Vector3(34.0, 0.0, 0.0))
+			_add_mesh(pivot_cat, _cyl(0.25, 0.16, 0.20, 10), iron_mat, Vector3(0.0, 0.46, -0.48))
+			_add_mesh(pivot_cat, _sphere(0.19, 8, 6), stone_mat, Vector3(0.0, 0.58, -0.48))
+			_add_mesh(pivot_cat, _cyl(0.21, 0.21, 0.06, 8), gold_mat, Vector3(0.0, 0.58, -0.48))
 			return pivot_cat
 
 		PartData.MeshType.SPEAR_BARRICADE:
-			_add_mesh(parent, _box(Vector3(0.88, 0.34, 0.48)), dark_wood, Vector3(0.0, -0.18, -0.08))
-			_add_mesh(parent, _box(Vector3(0.92, 0.10, 0.52)), iron_mat, Vector3(0.0, -0.02, -0.08))
-			for x_pos: float in [-0.28, 0.0, 0.28]:
-				_add_mesh(parent, _cyl(0.05, 0.06, 0.98, 6), oak_mat, Vector3(x_pos, 0.08, 0.26), Vector3(72.0, 0.0, 0.0))
-				_add_mesh(parent, _prism(Vector3(0.15, 0.30, 0.15)), iron_mat, Vector3(x_pos, 0.26, 0.75), Vector3(72.0, 0.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.92, 0.30, 0.44)), dark_wood, Vector3(0.0, -0.20, -0.10))
+			_add_mesh(parent, _box(Vector3(0.96, 0.10, 0.48)), iron_mat, Vector3(0.0, -0.03, -0.10))
+			_add_mesh(parent, _box(Vector3(0.14, 0.32, 0.42)), dark_wood, Vector3(-0.34, -0.20, -0.28), Vector3(-28.0, 0.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.14, 0.32, 0.42)), dark_wood, Vector3(0.34, -0.20, -0.28), Vector3(-28.0, 0.0, 0.0))
+			var spear_xs: Array[float] = [-0.34, -0.11, 0.11, 0.34]
+			var spear_pitches: Array[float] = [66.0, 76.0, 76.0, 66.0]
+			for i: int in range(4):
+				var sx: float = spear_xs[i]
+				var pitch: float = spear_pitches[i]
+				var y_off: float = 0.06 if (i == 0 or i == 3) else 0.14
+				_add_mesh(parent, _cyl(0.048, 0.058, 1.04, 6), oak_mat, Vector3(sx, y_off, 0.24), Vector3(pitch, 0.0, 0.0))
+				_add_mesh(parent, _cyl(0.075, 0.075, 0.08, 6), gold_mat, Vector3(sx, y_off + 0.10, 0.54), Vector3(pitch, 0.0, 0.0))
+				_add_mesh(parent, _prism(Vector3(0.16, 0.34, 0.12)), steel_mat, Vector3(sx, y_off + 0.22, 0.78), Vector3(pitch, 0.0, 0.0))
 			return parent
 
 		PartData.MeshType.PITCH_CAULDRON:
-			_add_mesh(parent, _cyl(0.46, 0.33, 0.56, 12), iron_mat, Vector3(0.0, -0.05, 0.0))
-			_add_mesh(parent, _cyl(0.52, 0.52, 0.10, 12), gold_mat, Vector3(0.0, 0.20, 0.0))
-			_add_mesh(parent, _cyl(0.42, 0.42, 0.12, 12), fire_mat, Vector3(0.0, 0.22, 0.0))
+			_add_mesh(parent, _cyl(0.47, 0.32, 0.56, 12), iron_mat, Vector3(0.0, -0.05, 0.0))
+			_add_mesh(parent, _cyl(0.44, 0.44, 0.08, 12), iron_mat, Vector3(0.0, -0.08, 0.0))
+			_add_mesh(parent, _cyl(0.54, 0.50, 0.11, 12), gold_mat, Vector3(0.0, 0.21, 0.0))
+			_add_mesh(parent, _cyl(0.44, 0.44, 0.13, 12), fire_mat, Vector3(0.0, 0.23, 0.0), Vector3.ZERO, Vector3.ONE, "", false)
+			_add_mesh(parent, _sphere(0.22, 8, 6), fire_mat, Vector3(0.0, 0.28, 0.0), Vector3.ZERO, Vector3(1.0, 0.55, 1.0), "", false)
+			for side_x: float in [-0.48, 0.48]:
+				_add_mesh(parent, _box(Vector3(0.14, 0.10, 0.14)), iron_mat, Vector3(side_x, 0.14, 0.0))
 			for leg_angle: float in [0.0, 120.0, 240.0]:
 				var rad: float = deg_to_rad(leg_angle)
-				_add_mesh(parent, _cyl(0.05, 0.06, 0.52, 6), iron_mat, Vector3(cos(rad) * 0.38, -0.22, sin(rad) * 0.38))
+				_add_mesh(parent, _cyl(0.055, 0.065, 0.54, 6), iron_mat, Vector3(cos(rad) * 0.38, -0.22, sin(rad) * 0.38))
 			return parent
 
 		PartData.MeshType.TREBUCHET:
-			_add_mesh(parent, _box(Vector3(1.10, 0.26, 1.10)), dark_wood, Vector3(0.0, -0.32, 0.0))
+			_add_mesh(parent, _box(Vector3(1.12, 0.22, 1.12)), dark_wood, Vector3(0.0, -0.32, 0.0))
+			_add_mesh(parent, _box(Vector3(1.16, 0.08, 0.20)), iron_mat, Vector3(0.0, -0.28, 0.46))
+			_add_mesh(parent, _box(Vector3(1.16, 0.08, 0.20)), iron_mat, Vector3(0.0, -0.28, -0.46))
 			var pivot_treb: Node3D = Node3D.new()
 			pivot_treb.name = "TurretPivot"
 			parent.add_child(pivot_treb)
-			_add_mesh(pivot_treb, _box(Vector3(0.16, 1.08, 0.24)), dark_wood, Vector3(-0.35, 0.26, 0.0), Vector3(0.0, 0.0, -10.0))
-			_add_mesh(pivot_treb, _box(Vector3(0.16, 1.08, 0.24)), dark_wood, Vector3(0.35, 0.26, 0.0), Vector3(0.0, 0.0, 10.0))
-			_add_mesh(pivot_treb, _box(Vector3(0.18, 0.16, 1.42)), gold_mat, Vector3(0.0, 0.78, 0.05), Vector3(-18.0, 0.0, 0.0))
-			_add_mesh(pivot_treb, _box(Vector3(0.42, 0.38, 0.38)), iron_mat, Vector3(0.0, 0.48, 0.54))
-			_add_mesh(pivot_treb, _sphere(0.25, 10, 8), fire_mat, Vector3(0.0, 0.94, -0.48))
+			_add_mesh(pivot_treb, _box(Vector3(0.16, 1.10, 0.22)), dark_wood, Vector3(-0.34, 0.26, 0.0), Vector3(0.0, 0.0, -10.0))
+			_add_mesh(pivot_treb, _box(Vector3(0.16, 1.10, 0.22)), dark_wood, Vector3(0.34, 0.26, 0.0), Vector3(0.0, 0.0, 10.0))
+			_add_mesh(pivot_treb, _cyl(0.07, 0.07, 0.72, 8), iron_mat, Vector3(0.0, 0.76, 0.0), Vector3(0.0, 0.0, 90.0))
+			# Langer asymmetrischer Wurfarm mit Gegengewicht vorn und Feuerkugel-Schlinge hinten
+			_add_mesh(pivot_treb, _box(Vector3(0.16, 0.16, 1.56)), gold_mat, Vector3(0.0, 0.78, -0.06), Vector3(-20.0, 0.0, 0.0))
+			_add_mesh(pivot_treb, _box(Vector3(0.44, 0.40, 0.40)), iron_mat, Vector3(0.0, 0.44, 0.56))
+			_add_mesh(pivot_treb, _box(Vector3(0.48, 0.10, 0.44)), gold_mat, Vector3(0.0, 0.62, 0.56))
+			_add_mesh(pivot_treb, _box(Vector3(0.05, 0.24, 0.05)), dark_wood, Vector3(0.0, 0.92, -0.68))
+			_add_mesh(pivot_treb, _sphere(0.25, 10, 8), fire_mat, Vector3(0.0, 1.02, -0.68), Vector3.ZERO, Vector3.ONE, "", false)
 			return pivot_treb
 
 		PartData.MeshType.WINDMILL_BLADE:
-			_add_mesh(parent, _cyl(0.26, 0.34, 0.42, 8), dark_wood, Vector3(0.0, -0.15, -0.10))
+			_add_mesh(parent, _cyl(0.28, 0.36, 0.42, 8), dark_wood, Vector3(0.0, -0.15, -0.10))
+			_add_mesh(parent, _cyl(0.38, 0.38, 0.08, 8), iron_mat, Vector3(0.0, -0.32, -0.10))
 			var spin_hub: Node3D = Node3D.new()
 			spin_hub.name = "TurretPivot"
 			spin_hub.position = Vector3(0.0, 0.15, 0.16)
 			parent.add_child(spin_hub)
-			_add_mesh(spin_hub, _cyl(0.14, 0.14, 0.28, 8), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+			_add_mesh(spin_hub, _cyl(0.16, 0.16, 0.30, 8), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+			_add_mesh(spin_hub, _sphere(0.15, 8, 6), gold_mat, Vector3(0.0, 0.0, 0.16))
 			for rot_z: float in [0.0, 90.0, 180.0, 270.0]:
 				var blade_arm: Node3D = Node3D.new()
 				blade_arm.rotation_degrees = Vector3(0.0, 0.0, rot_z)
 				spin_hub.add_child(blade_arm)
-				_add_mesh(blade_arm, _box(Vector3(0.09, 0.72, 0.07)), dark_wood, Vector3(0.0, 0.38, 0.0))
-				_add_mesh(blade_arm, _box(Vector3(0.24, 0.52, 0.04)), cloth_mat, Vector3(0.14, 0.42, 0.02))
+				_add_mesh(blade_arm, _box(Vector3(0.09, 0.78, 0.07)), dark_wood, Vector3(0.0, 0.42, 0.0))
+				_add_mesh(blade_arm, _box(Vector3(0.25, 0.56, 0.035)), cloth_mat, Vector3(0.15, 0.45, 0.015))
+				# Gitter-Sprossen ueber dem Segel fuer klare Draufsicht-Silhouette
+				for rung_y: float in [0.24, 0.46, 0.68]:
+					_add_mesh(blade_arm, _box(Vector3(0.30, 0.045, 0.055)), dark_wood, Vector3(0.14, rung_y, 0.025))
+				_add_mesh(blade_arm, _box(Vector3(0.11, 0.08, 0.08)), gold_mat, Vector3(0.0, 0.80, 0.0))
 			return spin_hub
 
 		PartData.MeshType.IRON_RAM:
-			_add_mesh(parent, _box(Vector3(0.76, 0.58, 0.82)), dark_wood, Vector3(0.0, -0.05, -0.12))
-			_add_mesh(parent, _box(Vector3(0.84, 0.64, 0.58)), iron_mat, Vector3(0.0, 0.0, 0.18))
-			_add_mesh(parent, _prism(Vector3(0.82, 0.72, 0.58)), iron_mat, Vector3(0.0, 0.0, 0.64), Vector3(90.0, 0.0, 0.0))
-			_add_mesh(parent, _box(Vector3(0.90, 0.14, 0.44)), gold_mat, Vector3(0.0, 0.18, 0.22))
+			_add_mesh(parent, _box(Vector3(0.78, 0.56, 0.80)), dark_wood, Vector3(0.0, -0.05, -0.14))
+			_add_mesh(parent, _box(Vector3(0.86, 0.62, 0.54)), iron_mat, Vector3(0.0, 0.0, 0.16))
+			_add_mesh(parent, _prism(Vector3(0.84, 0.66, 0.58)), iron_mat, Vector3(0.0, 0.0, 0.62), Vector3(90.0, 0.0, 0.0))
+			# Zentraler Stahl-Stossdorn + seitliche Flanken-Spitzen + Gold-Kragen
+			_add_mesh(parent, _prism(Vector3(0.26, 0.48, 0.26)), steel_mat, Vector3(0.0, 0.0, 0.96), Vector3(90.0, 0.0, 0.0))
+			_add_mesh(parent, _prism(Vector3(0.16, 0.30, 0.16)), steel_mat, Vector3(-0.38, 0.02, 0.56), Vector3(90.0, 20.0, 0.0))
+			_add_mesh(parent, _prism(Vector3(0.16, 0.30, 0.16)), steel_mat, Vector3(0.38, 0.02, 0.56), Vector3(90.0, -20.0, 0.0))
+			_add_mesh(parent, _box(Vector3(0.94, 0.15, 0.40)), gold_mat, Vector3(0.0, 0.20, 0.20))
 			return parent
 
 		PartData.MeshType.RUNE_CRYSTAL:
-			_add_mesh(parent, _cyl(0.44, 0.52, 0.24, 8), stone_mat, Vector3(0.0, -0.32, 0.0))
-			_add_mesh(parent, _cyl(0.48, 0.48, 0.08, 8), gold_mat, Vector3(0.0, -0.18, 0.0))
-			_add_mesh(parent, _box(Vector3(0.42, 0.68, 0.42)), rune_mat, Vector3(0.0, 0.25, 0.0), Vector3(18.0, 45.0, 12.0))
-			_add_mesh(parent, _box(Vector3(0.56, 0.10, 0.56)), gold_mat, Vector3(0.0, 0.12, 0.0))
+			_add_mesh(parent, _cyl(0.46, 0.54, 0.24, 8), stone_mat, Vector3(0.0, -0.32, 0.0))
+			_add_mesh(parent, _cyl(0.50, 0.50, 0.09, 8), gold_mat, Vector3(0.0, -0.17, 0.0))
+			# 4 Eisen-Klauen fassen den leuchtenden Facetten-Kristall ein
+			for claw_ang: float in [45.0, 135.0, 225.0, 315.0]:
+				var rad: float = deg_to_rad(claw_ang)
+				_add_mesh(parent, _box(Vector3(0.10, 0.48, 0.10)), iron_mat, Vector3(cos(rad) * 0.34, 0.06, sin(rad) * 0.34), Vector3(sin(rad) * 16.0, 0.0, -cos(rad) * 16.0))
+			_add_mesh(parent, _box(Vector3(0.38, 0.58, 0.38)), rune_mat, Vector3(0.0, 0.28, 0.0), Vector3(0.0, 45.0, 0.0), Vector3.ONE, "", false)
+			_add_mesh(parent, _prism(Vector3(0.44, 0.36, 0.44)), beacon_mat, Vector3(0.0, 0.68, 0.0), Vector3(0.0, 45.0, 0.0), Vector3.ONE, "", false)
+			_add_mesh(parent, _cyl(0.42, 0.42, 0.05, 8), gold_mat, Vector3(0.0, 0.14, 0.0))
 			return parent
 
 		PartData.MeshType.POWDER_BARREL:
-			_add_mesh(parent, _cyl(0.38, 0.36, 0.86, 10), oak_mat, Vector3(0.0, 0.0, 0.0))
-			_add_mesh(parent, _cyl(0.41, 0.41, 0.10, 10), iron_mat, Vector3(0.0, 0.28, 0.0))
-			_add_mesh(parent, _cyl(0.41, 0.41, 0.10, 10), iron_mat, Vector3(0.0, -0.28, 0.0))
-			_add_mesh(parent, _box(Vector3(0.48, 0.22, 0.48)), MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH), Vector3(0.0, 0.0, 0.0))
-			_add_mesh(parent, _sphere(0.11, 6, 4), fire_mat, Vector3(0.0, 0.50, 0.0))
+			_add_mesh(parent, _cyl(0.36, 0.35, 0.84, 10), oak_mat, Vector3.ZERO)
+			_add_mesh(parent, _cyl(0.41, 0.41, 0.38, 10), oak_mat, Vector3.ZERO)
+			_add_mesh(parent, _cyl(0.43, 0.43, 0.09, 10), iron_mat, Vector3(0.0, 0.27, 0.0))
+			_add_mesh(parent, _cyl(0.43, 0.43, 0.09, 10), iron_mat, Vector3(0.0, -0.27, 0.0))
+			_add_mesh(parent, _cyl(0.435, 0.435, 0.22, 10), MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH), Vector3.ZERO)
+			_add_mesh(parent, _cyl(0.08, 0.08, 0.06, 8), gold_mat, Vector3(0.0, 0.43, 0.0))
+			_add_mesh(parent, _box(Vector3(0.05, 0.22, 0.05)), dark_wood, Vector3(0.05, 0.52, 0.0), Vector3(0.0, 0.0, -24.0))
+			_add_mesh(parent, _sphere(0.13, 8, 6), fire_mat, Vector3(0.11, 0.62, 0.0), Vector3.ZERO, Vector3.ONE, "", false)
 			return parent
 
 	return parent
@@ -430,20 +636,30 @@ static func build_camp_visual(parent: Node3D) -> void:
 	var tent_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
 	var cream_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.PLASTER_HALF_TIMBER)
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.LIGHT_TIMBER)
+	var dark_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
 
-	_add_mesh(parent, _box(Vector3(1.95, 0.92, 1.95)), cream_mat, Vector3(0.0, 0.46, 0.0))
-	_add_mesh(parent, _prism(Vector3(2.25, 1.18, 2.25)), tent_mat, Vector3(0.0, 1.48, 0.0))
-	_add_mesh(parent, _cyl(0.07, 0.07, 2.7, 6), oak_mat, Vector3(0.0, 1.35, 0.0))
-	_add_mesh(parent, _box(Vector3(0.68, 0.36, 0.06)), gold_mat, Vector3(0.34, 2.45, 0.0))
+	_add_mesh(parent, _box(Vector3(2.12, 0.14, 2.12)), dark_mat, Vector3(0.0, 0.07, 0.0))
+	_add_mesh(parent, _box(Vector3(1.95, 0.92, 1.95)), cream_mat, Vector3(0.0, 0.52, 0.0))
+	_add_mesh(parent, _prism(Vector3(2.30, 1.22, 2.30)), tent_mat, Vector3(0.0, 1.54, 0.0))
+	# Zelteingang-Flügel & Firstbalken
+	_add_mesh(parent, _box(Vector3(0.16, 0.14, 2.34)), dark_mat, Vector3(0.0, 2.14, 0.0))
+	_add_mesh(parent, _box(Vector3(0.68, 0.84, 0.10)), dark_mat, Vector3(0.0, 0.50, 0.98))
+	_add_wall_lantern(parent, Vector3(0.56, 0.92, 1.12), Vector3(0.0, 0.0, 0.16))
+	_add_pennant_flag(parent, Vector3(0.0, 1.95, 0.0), 0.95, gold_mat, 1.0)
+	# Eisenbeschlagene Vorratskisten & Fass
 	_add_mesh(parent, _box(Vector3(0.68, 0.56, 0.68)), oak_mat, Vector3(1.26, 0.28, 0.72), Vector3(0.0, 18.0, 0.0))
-	_add_mesh(parent, _box(Vector3(0.56, 0.48, 0.56)), oak_mat, Vector3(-1.20, 0.24, -0.68), Vector3(0.0, -24.0, 0.0))
+	_add_mesh(parent, _box(Vector3(0.72, 0.10, 0.72)), iron_mat, Vector3(1.26, 0.44, 0.72), Vector3(0.0, 18.0, 0.0))
+	_add_mesh(parent, _cyl(0.28, 0.26, 0.62, 8), oak_mat, Vector3(-1.20, 0.31, -0.68))
+	_add_mesh(parent, _cyl(0.30, 0.30, 0.07, 8), iron_mat, Vector3(-1.20, 0.48, -0.68))
 
 
 static func build_half_timber_house(parent: Node3D, slate_roof: bool = false, scale_factor: float = 1.0) -> void:
 	var plaster_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.PLASTER_HALF_TIMBER)
 	var beam_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 	var roof_mat: StandardMaterial3D = MedievalMaterials.get_material(
 		MedievalMaterials.MatType.SLATE_ROOF if slate_roof else MedievalMaterials.MatType.THATCH_ROOF
 	)
@@ -452,18 +668,37 @@ static func build_half_timber_house(parent: Node3D, slate_roof: bool = false, sc
 	root.scale = Vector3(scale_factor, scale_factor, scale_factor)
 	parent.add_child(root)
 
-	_add_mesh(root, _box(Vector3(3.0, 0.42, 2.6)), stone_mat, Vector3(0.0, 0.21, 0.0))
-	_add_mesh(root, _box(Vector3(2.8, 1.85, 2.4)), plaster_mat, Vector3(0.0, 1.32, 0.0))
-	# Fachwerk-Balken
+	_add_mesh(root, _box(Vector3(3.06, 0.44, 2.66)), stone_mat, Vector3(0.0, 0.22, 0.0))
+	_add_mesh(root, _box(Vector3(2.8, 1.88, 2.4)), plaster_mat, Vector3(0.0, 1.34, 0.0))
+
+	# Fachwerk-Vertikal-, Horizontal- und Diagonalstreben
 	for bx: float in [-1.41, 0.0, 1.41]:
-		_add_mesh(root, _box(Vector3(0.16, 1.9, 2.48)), beam_mat, Vector3(bx, 1.32, 0.0))
+		_add_mesh(root, _box(Vector3(0.16, 1.92, 2.48)), beam_mat, Vector3(bx, 1.34, 0.0))
 	for bz: float in [-1.21, 1.21]:
-		_add_mesh(root, _box(Vector3(2.88, 0.16, 0.16)), beam_mat, Vector3(0.0, 2.22, bz))
-		_add_mesh(root, _box(Vector3(2.88, 0.16, 0.16)), beam_mat, Vector3(0.0, 1.32, bz))
-	# Satteldach + Schornstein + Tuer
-	_add_mesh(root, _prism(Vector3(3.35, 1.55, 2.85)), roof_mat, Vector3(0.0, 3.0, 0.0))
-	_add_mesh(root, _box(Vector3(0.48, 1.3, 0.48)), stone_mat, Vector3(0.85, 3.25, -0.55))
-	_add_mesh(root, _box(Vector3(0.72, 1.15, 0.16)), beam_mat, Vector3(0.0, 0.85, 1.22))
+		_add_mesh(root, _box(Vector3(2.90, 0.16, 0.16)), beam_mat, Vector3(0.0, 2.24, bz))
+		_add_mesh(root, _box(Vector3(2.90, 0.16, 0.16)), beam_mat, Vector3(0.0, 1.32, bz))
+		for sx: float in [-1.0, 1.0]:
+			_add_mesh(root, _box(Vector3(0.11, 0.96, 0.12)), beam_mat, Vector3(sx * 0.72, 1.78, bz), Vector3(0.0, 0.0, 38.0 * sx))
+
+	# Satteldach + Firstbalken + Ortgangbalken + gestufter Schornstein
+	_add_mesh(root, _prism(Vector3(3.40, 1.60, 2.90)), roof_mat, Vector3(0.0, 3.04, 0.0))
+	_add_mesh(root, _box(Vector3(0.20, 0.18, 3.06)), beam_mat, Vector3(0.0, 3.84, 0.0))
+	for gz: float in [-1.46, 1.46]:
+		_add_mesh(root, _box(Vector3(2.10, 0.12, 0.12)), beam_mat, Vector3(-0.84, 3.04, gz), Vector3(0.0, 0.0, 44.0))
+		_add_mesh(root, _box(Vector3(2.10, 0.12, 0.12)), beam_mat, Vector3(0.84, 3.04, gz), Vector3(0.0, 0.0, -44.0))
+	_add_mesh(root, _box(Vector3(0.48, 1.38, 0.48)), stone_mat, Vector3(0.85, 3.30, -0.55))
+	_add_mesh(root, _box(Vector3(0.60, 0.14, 0.60)), iron_mat, Vector3(0.85, 4.00, -0.55))
+
+	# Tuer mit Eisenbeschlag + Wandlaterne + Fenster mit Laeden
+	_add_mesh(root, _box(Vector3(0.74, 1.16, 0.16)), beam_mat, Vector3(0.0, 0.86, 1.22))
+	_add_mesh(root, _box(Vector3(0.62, 0.09, 0.19)), iron_mat, Vector3(0.0, 1.12, 1.23))
+	_add_mesh(root, _box(Vector3(0.62, 0.09, 0.19)), iron_mat, Vector3(0.0, 0.64, 1.23))
+	_add_wall_lantern(root, Vector3(0.56, 1.24, 1.42), Vector3(0.0, 0.0, 0.20))
+
+	_add_shuttered_window(root, Vector3(-0.76, 1.76, 1.23), 0.0, Vector2(0.85, 0.85))
+	_add_shuttered_window(root, Vector3(0.76, 1.76, 1.23), 0.0, Vector2(0.85, 0.85))
+	_add_shuttered_window(root, Vector3(1.44, 1.56, 0.0), 90.0, Vector2(0.95, 0.95))
+	_add_shuttered_window(root, Vector3(-1.44, 1.56, 0.0), -90.0, Vector2(0.95, 0.95))
 
 
 static func build_barn(parent: Node3D) -> void:
@@ -471,12 +706,29 @@ static func build_barn(parent: Node3D) -> void:
 	var dark_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var thatch_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.THATCH_ROOF)
 	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 
-	_add_mesh(parent, _box(Vector3(3.8, 0.35, 3.0)), stone_mat, Vector3(0.0, 0.18, 0.0))
-	_add_mesh(parent, _box(Vector3(3.6, 1.9, 2.8)), timber_mat, Vector3(0.0, 1.25, 0.0))
-	_add_mesh(parent, _prism(Vector3(4.0, 1.6, 3.2)), thatch_mat, Vector3(0.0, 2.95, 0.0))
-	_add_mesh(parent, _box(Vector3(1.4, 1.45, 0.18)), dark_mat, Vector3(0.0, 0.95, 1.42))
-	_add_mesh(parent, _box(Vector3(0.8, 0.55, 0.6)), thatch_mat, Vector3(2.15, 0.45, 0.8), Vector3(0.0, 25.0, 0.0))
+	_add_mesh(parent, _box(Vector3(3.86, 0.36, 3.06)), stone_mat, Vector3(0.0, 0.18, 0.0))
+	_add_mesh(parent, _box(Vector3(3.6, 1.92, 2.8)), timber_mat, Vector3(0.0, 1.26, 0.0))
+	_add_iron_corner_brackets(parent, 1.82, 1.42, [0.56, 2.04], iron_mat)
+
+	# Strohdach + dunkler Firstbalken + gekreuzte Giebelhoelzer
+	_add_mesh(parent, _prism(Vector3(4.06, 1.64, 3.24)), thatch_mat, Vector3(0.0, 2.98, 0.0))
+	_add_mesh(parent, _box(Vector3(0.22, 0.18, 3.36)), dark_mat, Vector3(0.0, 3.80, 0.0))
+	_add_mesh(parent, _box(Vector3(0.14, 0.82, 0.14)), dark_mat, Vector3(0.0, 3.92, 1.56), Vector3(0.0, 0.0, 36.0))
+	_add_mesh(parent, _box(Vector3(0.14, 0.82, 0.14)), dark_mat, Vector3(0.0, 3.92, 1.56), Vector3(0.0, 0.0, -36.0))
+
+	# Doppeltor mit Z-Streben & Eisenbaendern + beleuchtete Heubodenluke
+	_add_mesh(parent, _box(Vector3(1.44, 1.48, 0.18)), dark_mat, Vector3(0.0, 0.96, 1.42))
+	_add_mesh(parent, _box(Vector3(0.12, 1.40, 0.22)), iron_mat, Vector3(0.0, 0.96, 1.43))
+	_add_mesh(parent, _box(Vector3(1.36, 0.10, 0.22)), iron_mat, Vector3(0.0, 1.38, 1.43))
+	_add_mesh(parent, _box(Vector3(1.36, 0.10, 0.22)), iron_mat, Vector3(0.0, 0.56, 1.43))
+	_add_shuttered_window(parent, Vector3(0.0, 2.58, 1.48), 0.0, Vector2(0.95, 0.85))
+	_add_shuttered_window(parent, Vector3(1.83, 1.42, 0.0), 90.0, Vector2(0.90, 0.80))
+
+	# Heuballen mit Holzlatte
+	_add_mesh(parent, _box(Vector3(0.84, 0.56, 0.62)), thatch_mat, Vector3(2.18, 0.45, 0.8), Vector3(0.0, 25.0, 0.0))
+	_add_mesh(parent, _box(Vector3(0.88, 0.08, 0.66)), dark_mat, Vector3(2.18, 0.46, 0.8), Vector3(0.0, 25.0, 0.0))
 
 
 static func build_windmill(parent: Node3D) -> Node3D:
@@ -485,38 +737,66 @@ static func build_windmill(parent: Node3D) -> Node3D:
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var slate_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.SLATE_ROOF)
 	var sail_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.PLASTER_HALF_TIMBER)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
 
-	_add_mesh(parent, _cyl(1.15, 1.45, 1.2, 10), stone_mat, Vector3(0.0, 0.6, 0.0))
+	_add_mesh(parent, _cyl(1.48, 1.56, 0.24, 10), stone_mat, Vector3(0.0, 0.12, 0.0))
+	_add_mesh(parent, _cyl(1.15, 1.45, 1.2, 10), stone_mat, Vector3(0.0, 0.65, 0.0))
+	_add_mesh(parent, _cyl(1.18, 1.18, 0.14, 10), oak_mat, Vector3(0.0, 1.25, 0.0))
 	_add_mesh(parent, _cyl(0.85, 1.15, 2.8, 10), plaster_mat, Vector3(0.0, 2.6, 0.0))
-	_add_mesh(parent, _cyl(0.15, 1.05, 1.25, 10), slate_mat, Vector3(0.0, 4.55, 0.0))
+	_add_mesh(parent, _cyl(0.98, 0.98, 0.12, 10), oak_mat, Vector3(0.0, 2.65, 0.0))
+	_add_mesh(parent, _cyl(0.15, 1.10, 1.30, 10), slate_mat, Vector3(0.0, 4.58, 0.0))
+	_add_mesh(parent, _cyl(0.04, 0.05, 0.55, 6), iron_mat, Vector3(0.0, 5.40, 0.0))
+	_add_mesh(parent, _sphere(0.12, 8, 6), gold_mat, Vector3(0.0, 5.66, 0.0))
+
+	# Tuer + Laterne + warm beleuchtete Turmfenster
+	_add_mesh(parent, _box(Vector3(0.68, 1.05, 0.22)), oak_mat, Vector3(0.0, 0.62, 1.26))
+	_add_wall_lantern(parent, Vector3(0.52, 1.10, 1.40), Vector3(0.0, 0.0, 0.18))
+	_add_shuttered_window(parent, Vector3(0.95, 2.15, 0.45), 65.0, Vector2(0.75, 0.75))
+	_add_shuttered_window(parent, Vector3(-0.95, 2.15, 0.45), -65.0, Vector2(0.75, 0.75))
 
 	var hub: Node3D = Node3D.new()
 	hub.name = "SailHub"
 	hub.position = Vector3(0.0, 3.45, 1.05)
 	parent.add_child(hub)
-	_add_mesh(hub, _cyl(0.16, 0.16, 0.45, 8), oak_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+	_add_mesh(hub, _cyl(0.17, 0.17, 0.48, 8), iron_mat, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
+	_add_mesh(hub, _sphere(0.16, 8, 6), gold_mat, Vector3(0.0, 0.0, 0.22))
 	for rot_z: float in [0.0, 90.0, 180.0, 270.0]:
 		var arm_pivot: Node3D = Node3D.new()
 		arm_pivot.rotation_degrees = Vector3(0.0, 0.0, rot_z)
 		hub.add_child(arm_pivot)
-		_add_mesh(arm_pivot, _box(Vector3(0.12, 2.15, 0.10)), oak_mat, Vector3(0.0, 1.1, 0.0))
-		_add_mesh(arm_pivot, _box(Vector3(0.55, 1.55, 0.05)), sail_mat, Vector3(0.32, 1.25, 0.03))
+		_add_mesh(arm_pivot, _box(Vector3(0.12, 2.18, 0.10)), oak_mat, Vector3(0.0, 1.12, 0.0))
+		_add_mesh(arm_pivot, _box(Vector3(0.56, 1.56, 0.045)), sail_mat, Vector3(0.32, 1.26, 0.025))
+		for rung_y: float in [0.64, 1.05, 1.46, 1.88]:
+			_add_mesh(arm_pivot, _box(Vector3(0.62, 0.06, 0.07)), oak_mat, Vector3(0.30, rung_y, 0.04))
 	return hub
 
 
 static func build_market_stall(parent: Node3D) -> void:
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.LIGHT_TIMBER)
+	var dark_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var cloth_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
+	var cream_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.PLASTER_HALF_TIMBER)
 	var blue_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BANNER_BLUE)
 	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
 
-	_add_mesh(parent, _box(Vector3(2.2, 0.72, 1.15)), oak_mat, Vector3(0.0, 0.36, 0.0))
+	_add_mesh(parent, _box(Vector3(2.24, 0.72, 1.18)), oak_mat, Vector3(0.0, 0.36, 0.0))
+	_add_mesh(parent, _box(Vector3(2.36, 0.10, 1.28)), dark_mat, Vector3(0.0, 0.73, 0.0))
 	for px: float in [-0.98, 0.98]:
 		for pz: float in [-0.48, 0.48]:
-			_add_mesh(parent, _cyl(0.06, 0.06, 1.9, 6), oak_mat, Vector3(px, 0.95, pz))
-	_add_mesh(parent, _box(Vector3(2.45, 0.14, 1.45)), cloth_mat, Vector3(0.0, 1.92, 0.0), Vector3(12.0, 0.0, 0.0))
-	_add_mesh(parent, _box(Vector3(0.55, 0.36, 0.55)), blue_mat, Vector3(-0.55, 0.9, 0.0))
-	_add_mesh(parent, _cyl(0.22, 0.24, 0.44, 8), gold_mat, Vector3(0.45, 0.92, 0.0))
+			_add_mesh(parent, _cyl(0.06, 0.065, 1.94, 6), dark_mat, Vector3(px, 0.97, pz))
+	# Gestreifte Markise + Stirnvolant + Wimpel
+	_add_mesh(parent, _box(Vector3(2.48, 0.13, 1.48)), cloth_mat, Vector3(0.0, 1.94, 0.0), Vector3(12.0, 0.0, 0.0))
+	for stripe_x: float in [-0.72, 0.0, 0.72]:
+		_add_mesh(parent, _box(Vector3(0.32, 0.15, 1.50)), cream_mat, Vector3(stripe_x, 1.95, 0.0), Vector3(12.0, 0.0, 0.0))
+	_add_mesh(parent, _box(Vector3(2.48, 0.22, 0.06)), cloth_mat, Vector3(0.0, 1.72, 0.72))
+	_add_pennant_flag(parent, Vector3(0.98, 1.92, 0.48), 0.75, blue_mat, 1.0)
+	_add_wall_lantern(parent, Vector3(-1.02, 1.42, 0.62), Vector3(0.0, 0.0, 0.14))
+
+	# Waren auf dem Tresen
+	_add_mesh(parent, _box(Vector3(0.55, 0.36, 0.55)), blue_mat, Vector3(-0.55, 0.94, 0.0))
+	_add_mesh(parent, _cyl(0.22, 0.24, 0.44, 8), gold_mat, Vector3(0.45, 0.96, 0.0))
+	_add_mesh(parent, _cyl(0.14, 0.14, 0.58, 8), cloth_mat, Vector3(0.0, 0.90, 0.12), Vector3(0.0, 0.0, 90.0))
 
 
 static func build_stone_well(parent: Node3D) -> void:
@@ -524,12 +804,26 @@ static func build_stone_well(parent: Node3D) -> void:
 	var water_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WATER_STREAM)
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var slate_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.SLATE_ROOF)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
 
-	_add_mesh(parent, _cyl(0.95, 1.05, 0.78, 12), stone_mat, Vector3(0.0, 0.39, 0.0))
-	_add_mesh(parent, _cyl(0.75, 0.75, 0.12, 12), water_mat, Vector3(0.0, 0.74, 0.0))
-	_add_mesh(parent, _box(Vector3(0.12, 1.45, 0.12)), oak_mat, Vector3(-0.78, 1.35, 0.0))
-	_add_mesh(parent, _box(Vector3(0.12, 1.45, 0.12)), oak_mat, Vector3(0.78, 1.35, 0.0))
-	_add_mesh(parent, _prism(Vector3(2.05, 0.82, 1.45)), slate_mat, Vector3(0.0, 2.25, 0.0))
+	_add_mesh(parent, _cyl(1.22, 1.28, 0.14, 12), stone_mat, Vector3(0.0, 0.07, 0.0))
+	_add_mesh(parent, _cyl(0.94, 1.04, 0.78, 12), stone_mat, Vector3(0.0, 0.44, 0.0))
+	_add_mesh(parent, _cyl(1.04, 1.00, 0.14, 12), stone_mat, Vector3(0.0, 0.80, 0.0))
+	_add_mesh(parent, _cyl(0.99, 0.99, 0.08, 12), iron_mat, Vector3(0.0, 0.54, 0.0))
+	_add_mesh(parent, _cyl(0.75, 0.75, 0.12, 12), water_mat, Vector3(0.0, 0.76, 0.0))
+
+	_add_mesh(parent, _box(Vector3(0.13, 1.48, 0.13)), oak_mat, Vector3(-0.78, 1.40, 0.0))
+	_add_mesh(parent, _box(Vector3(0.13, 1.48, 0.13)), oak_mat, Vector3(0.78, 1.40, 0.0))
+	# Winde mit Kurbel und haengendem Holzeimer
+	_add_mesh(parent, _cyl(0.10, 0.10, 1.62, 8), oak_mat, Vector3(0.0, 1.44, 0.0), Vector3(0.0, 0.0, 90.0))
+	_add_mesh(parent, _box(Vector3(0.22, 0.07, 0.07)), iron_mat, Vector3(0.92, 1.44, 0.08))
+	_add_mesh(parent, _cyl(0.18, 0.14, 0.28, 8), oak_mat, Vector3(0.0, 1.08, 0.0))
+	_add_mesh(parent, _cyl(0.19, 0.19, 0.05, 8), iron_mat, Vector3(0.0, 1.18, 0.0))
+
+	_add_mesh(parent, _prism(Vector3(2.10, 0.84, 1.50)), slate_mat, Vector3(0.0, 2.32, 0.0))
+	_add_mesh(parent, _box(Vector3(0.14, 0.12, 1.60)), oak_mat, Vector3(0.0, 2.74, 0.0))
+	_add_mesh(parent, _sphere(0.11, 8, 6), gold_mat, Vector3(0.0, 2.86, 0.0))
 
 
 static func build_wooden_cart(parent: Node3D) -> void:
@@ -539,43 +833,90 @@ static func build_wooden_cart(parent: Node3D) -> void:
 	var thatch_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.THATCH_ROOF)
 
 	_add_mesh(parent, _box(Vector3(1.25, 0.55, 1.85)), oak_mat, Vector3(0.0, 0.62, 0.0))
-	_add_mesh(parent, _box(Vector3(0.95, 0.45, 1.25)), thatch_mat, Vector3(0.0, 0.98, 0.0))
+	_add_mesh(parent, _box(Vector3(1.32, 0.10, 1.92)), dark_mat, Vector3(0.0, 0.88, 0.0))
+	_add_mesh(parent, _box(Vector3(0.96, 0.45, 1.25)), thatch_mat, Vector3(0.0, 1.00, 0.0))
 	_add_mesh(parent, _box(Vector3(0.10, 0.10, 1.1)), dark_mat, Vector3(-0.35, 0.45, 1.35))
 	_add_mesh(parent, _box(Vector3(0.10, 0.10, 1.1)), dark_mat, Vector3(0.35, 0.45, 1.35))
-	for wx: float in [-0.70, 0.70]:
+	_add_mesh(parent, _box(Vector3(0.86, 0.09, 0.10)), iron_mat, Vector3(0.0, 0.45, 1.84))
+	for wx: float in [-0.72, 0.72]:
 		for wz: float in [-0.55, 0.55]:
-			_add_mesh(parent, _cyl(0.34, 0.34, 0.14, 10), iron_mat, Vector3(wx, 0.34, wz), Vector3(0.0, 0.0, 90.0))
+			_add_mesh(parent, _cyl(0.36, 0.36, 0.14, 10), iron_mat, Vector3(wx, 0.36, wz), Vector3(0.0, 0.0, 90.0))
+			_add_mesh(parent, _cyl(0.24, 0.24, 0.16, 8), dark_mat, Vector3(wx, 0.36, wz), Vector3(0.0, 0.0, 90.0))
 
 
 static func build_watchtower(parent: Node3D) -> void:
 	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var banner_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BANNER_BLUE)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 
-	_add_mesh(parent, _box(Vector3(2.1, 3.2, 2.1)), stone_mat, Vector3(0.0, 1.6, 0.0))
-	_add_mesh(parent, _box(Vector3(2.45, 0.42, 2.45)), oak_mat, Vector3(0.0, 3.35, 0.0))
-	for cx: float in [-1.02, 1.02]:
-		for cz: float in [-1.02, 1.02]:
-			_add_mesh(parent, _box(Vector3(0.44, 0.55, 0.44)), stone_mat, Vector3(cx, 3.82, cz))
-	_add_mesh(parent, _cyl(0.06, 0.06, 1.5, 6), oak_mat, Vector3(0.0, 4.3, 0.0))
-	_add_mesh(parent, _box(Vector3(0.75, 0.42, 0.06)), banner_mat, Vector3(0.38, 4.75, 0.0))
+	_add_mesh(parent, _box(Vector3(2.40, 0.40, 2.40)), stone_mat, Vector3(0.0, 0.20, 0.0))
+	_add_mesh(parent, _box(Vector3(2.10, 3.20, 2.10)), stone_mat, Vector3(0.0, 1.65, 0.0))
+	_add_iron_corner_brackets(parent, 1.06, 1.06, [0.55, 2.85], iron_mat)
+
+	# Schiessscharten / beleuchtete Wachtfenster + Wandlaterne
+	_add_shuttered_window(parent, Vector3(0.0, 2.25, 1.07), 0.0, Vector2(0.70, 0.90))
+	_add_shuttered_window(parent, Vector3(1.07, 2.25, 0.0), 90.0, Vector2(0.70, 0.90))
+	_add_wall_lantern(parent, Vector3(0.0, 1.35, 1.24), Vector3(0.0, 0.0, 0.18))
+
+	# Auskragende Hoelzerne Wehrgang-Galerie mit Strebepfeilern & Zinnen
+	_add_mesh(parent, _box(Vector3(2.54, 0.44, 2.54)), oak_mat, Vector3(0.0, 3.38, 0.0))
+	for sx: float in [-0.75, 0.75]:
+		_add_mesh(parent, _box(Vector3(0.18, 0.48, 0.24)), oak_mat, Vector3(sx, 3.04, 1.12), Vector3(28.0, 0.0, 0.0))
+		_add_mesh(parent, _box(Vector3(0.18, 0.48, 0.24)), oak_mat, Vector3(sx, 3.04, -1.12), Vector3(-28.0, 0.0, 0.0))
+
+	for cx: float in [-1.04, 0.0, 1.04]:
+		for cz: float in [-1.04, 0.0, 1.04]:
+			if cx == 0.0 and cz == 0.0:
+				continue
+			var is_corner: bool = (cx != 0.0 and cz != 0.0)
+			var m_size: Vector3 = Vector3(0.46, 0.58, 0.46) if is_corner else Vector3(0.36, 0.44, 0.36)
+			_add_mesh(parent, _box(m_size), stone_mat, Vector3(cx, 3.84, cz))
+
+	_add_pennant_flag(parent, Vector3(0.0, 3.55, 0.0), 1.65, banner_mat, 1.0)
+
+
+static func build_stone_wall(parent: Node3D, length: float = 2.8) -> void:
+	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
+	var banner_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.CRIMSON_CLOTH)
+
+	_add_mesh(parent, _box(Vector3(length + 0.18, 0.34, 0.88)), stone_mat, Vector3(0.0, 0.17, 0.0))
+	_add_mesh(parent, _box(Vector3(length, 1.35, 0.72)), stone_mat, Vector3(0.0, 0.96, 0.0))
+	_add_iron_corner_brackets(parent, length * 0.49, 0.37, [0.45, 1.48], iron_mat)
+
+	var merlon_count: int = maxi(int(length / 0.85), 2)
+	for i: int in range(merlon_count):
+		var t: float = (float(i) + 0.5) / float(merlon_count)
+		var mx: float = lerpf(-length * 0.42, length * 0.42, t)
+		_add_mesh(parent, _box(Vector3(0.42, 0.38, 0.76)), stone_mat, Vector3(mx, 1.82, 0.0))
+		_add_mesh(parent, _box(Vector3(0.48, 0.09, 0.82)), iron_mat, Vector3(mx, 2.02, 0.0))
+
+	_add_pennant_flag(parent, Vector3(0.0, 1.60, 0.0), 1.25, banner_mat, 1.0)
 
 
 static func build_wood_fence(parent: Node3D) -> void:
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.LIGHT_TIMBER)
+	var dark_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
+	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 	for x_pos: float in [-0.9, 0.0, 0.9]:
-		_add_mesh(parent, _box(Vector3(0.16, 0.95, 0.16)), oak_mat, Vector3(x_pos, 0.48, 0.0))
-	_add_mesh(parent, _box(Vector3(2.2, 0.12, 0.09)), oak_mat, Vector3(0.0, 0.72, 0.0))
-	_add_mesh(parent, _box(Vector3(2.2, 0.12, 0.09)), oak_mat, Vector3(0.0, 0.36, 0.0))
+		_add_mesh(parent, _box(Vector3(0.17, 0.98, 0.17)), oak_mat, Vector3(x_pos, 0.49, 0.0))
+		_add_mesh(parent, _prism(Vector3(0.20, 0.16, 0.20)), dark_mat, Vector3(x_pos, 1.05, 0.0))
+	_add_mesh(parent, _box(Vector3(2.24, 0.12, 0.09)), oak_mat, Vector3(0.0, 0.74, 0.0))
+	_add_mesh(parent, _box(Vector3(2.24, 0.12, 0.09)), oak_mat, Vector3(0.0, 0.36, 0.0))
+	_add_mesh(parent, _box(Vector3(1.10, 0.09, 0.08)), dark_mat, Vector3(0.0, 0.55, 0.02), Vector3(0.0, 0.0, 22.0))
+	_add_mesh(parent, _box(Vector3(0.22, 0.15, 0.13)), iron_mat, Vector3(0.0, 0.74, 0.0))
 
 
 static func build_barricade(parent: Node3D) -> void:
 	var oak_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.DARK_OAK)
 	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
-	_add_mesh(parent, _box(Vector3(2.3, 0.72, 0.45)), oak_mat, Vector3(0.0, 0.36, 0.0))
+	var steel_mat: StandardMaterial3D = _get_steel_edge_mat()
+	_add_mesh(parent, _box(Vector3(2.35, 0.72, 0.46)), oak_mat, Vector3(0.0, 0.36, 0.0))
+	_add_mesh(parent, _box(Vector3(2.40, 0.12, 0.50)), iron_mat, Vector3(0.0, 0.66, 0.0))
 	for x_pos: float in [-0.75, -0.25, 0.25, 0.75]:
-		_add_mesh(parent, _cyl(0.06, 0.08, 1.25, 6), oak_mat, Vector3(x_pos, 0.65, 0.32), Vector3(58.0, 0.0, 0.0))
-		_add_mesh(parent, _prism(Vector3(0.14, 0.26, 0.14)), iron_mat, Vector3(x_pos, 0.98, 0.78), Vector3(58.0, 0.0, 0.0))
+		_add_mesh(parent, _cyl(0.06, 0.085, 1.30, 6), oak_mat, Vector3(x_pos, 0.65, 0.32), Vector3(58.0, 0.0, 0.0))
+		_add_mesh(parent, _prism(Vector3(0.16, 0.30, 0.16)), steel_mat, Vector3(x_pos, 1.00, 0.80), Vector3(58.0, 0.0, 0.0))
 
 
 static func build_torch_post(parent: Node3D, with_light: bool = true) -> void:
@@ -585,7 +926,7 @@ static func build_torch_post(parent: Node3D, with_light: bool = true) -> void:
 
 	_add_mesh(parent, _cyl(0.08, 0.11, 2.2, 7), oak_mat, Vector3(0.0, 1.1, 0.0))
 	_add_mesh(parent, _cyl(0.18, 0.12, 0.22, 8), iron_mat, Vector3(0.0, 2.2, 0.0))
-	_add_mesh(parent, _sphere(0.16, 8, 6), fire_mat, Vector3(0.0, 2.38, 0.0))
+	_add_mesh(parent, _sphere(0.16, 8, 6), fire_mat, Vector3(0.0, 2.38, 0.0), Vector3.ZERO, Vector3.ONE, "", false)
 
 	if with_light:
 		var torch_light: OmniLight3D = OmniLight3D.new()
@@ -771,9 +1112,12 @@ static func spawn_debris_chunks(
 	particles.spread = 80.0
 	particles.initial_velocity_min = speed * 0.5
 	particles.initial_velocity_max = speed * 1.25
+	particles.angular_velocity_min = -320.0
+	particles.angular_velocity_max = 320.0
 	particles.gravity = Vector3(0.0, -20.0, 0.0)
 	particles.scale_amount_min = 0.16
 	particles.scale_amount_max = 0.34
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var mesh: BoxMesh = BoxMesh.new()
 	mesh.size = Vector3(1.0, 0.65, 1.3)
@@ -808,11 +1152,12 @@ static func spawn_burst_particles(
 	particles.gravity = Vector3(0.0, -18.0, 0.0)
 	particles.scale_amount_min = scale_size * 0.6
 	particles.scale_amount_max = scale_size * 1.35
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var mesh: BoxMesh = BoxMesh.new()
 	mesh.size = Vector3(1.0, 1.0, 1.0)
 	particles.mesh = mesh
-	var mat: StandardMaterial3D = make_material(color, 0.4, 0.0, 0.7)
+	var mat: StandardMaterial3D = make_material(color, 0.65, 0.0, 0.6)
 	mesh.material = mat
 
 	parent.add_child(particles)

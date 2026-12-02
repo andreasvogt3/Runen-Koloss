@@ -17,3 +17,8 @@
 | 13/50 | Freie Spawn- & Boss-Korridore | `MedievalLevelBuilder.gd`: `_is_clear_corridor()` haelt 9.0m Zentrum, Hauptstrassen & `SP_*`-Marker frei | `parts=11`, `stuck=2`, `step_ms=0.072`, `log_err=0` | PASS |
 | 14/50 | Mehrstufige Zerstoerung & Thematische Drops | `DestructibleCamp.gd`: `take_damage()`-Fix, 60%/30%-Schadensstufen (Kippen/Rauch/Partikel) & Gebaeude-spezifische Drops | `camps=10`, `parts=11`, `log_err=0` | PASS |
 | 15/50 | Arenarand-Gleiten & Rand-Rahmung | `CoreController.gd` + `MedievalLevelBuilder.gd`: Elastischer Soft-Bounce/Tangential-Slide am `ARENA_BOUND` + Aeussere Mauern/Banner/Felsen | `stuck=2`, `step_ms=0.072`, `log_err=0` | PASS |
+| 16/50 | Prozedurales PBR-Kontrast-Upgrade | `MedievalMaterials.gd`: `TEX_SIZE=256`, 3-Stop-Farbverlauf, Roughness-/Metallic-Maps & emissive Runen-/Feuer-Venen | `step_ms=0.079`, `log_err=0` | PASS |
+| 17/50 | Architektonische Mittelalter-Details | `VisualBuilder.gd`: Fensterlaeden, Fachwerk-Streben, Laternen, Wimpel & Eiseneckbeschlaege an Gebaeuden | `camps=10`, `log_err=0` | PASS |
+| 18/50 | Schaefere Silhouetten fuer 13 Bauteile | `VisualBuilder.gd`: Klares Top-Down-Profil fuer Windmuehle, Rammbock, Runen-Kristall, Fass & Tribok | `parts=7`, `log_err=0` | PASS |
+| 19/50 | 6 Licht-, Nebel- & Himmels-Presets | `VisualBuilder.gd`: ACES-Tonemapping, HDR-Bloom & Tiefennebel (`fog_depth_begin` 32-44m) je Biom | `log_err=0`, `log_warn=0` | PASS |
+| 20/50 | Vordergrund-Kontrast & Kern-Lesbarkeit | `VisualBuilder.gd`: Leuchtende Runen-Inlays, CoreEye-Krone, CoreFootBeacon & Partikel-Tumble | `bosses=10`, `synergies=3`, `log_err=0` | PASS |
