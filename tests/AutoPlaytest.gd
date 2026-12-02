@@ -3,7 +3,7 @@ extends SceneTree
 ## Automatisierter Headless-Playtest ueber alle 10 Missionen, Synergien, Bosse und Savegame-Logik.
 
 const MAIN_ARENA_PATH: String = "res://world/MainArena.tscn"
-const STEPS_PER_MISSION: int = 36
+const STEPS_PER_MISSION: int = 38
 
 var _mission_idx: int = 1
 var _step_in_mission: int = 0
@@ -17,7 +17,9 @@ var _stuck_frames: int = 0
 var _parts_attached_total: int = 0
 var _synergies_triggered: int = 0
 var _bosses_spawned: int = 0
+var _bosses_damaged: int = 0
 var _camps_damaged: int = 0
+var _savegame_ok: bool = false
 var _total_step_us: int = 0
 var _total_steps: int = 0
 var _prev_core_pos: Vector3 = Vector3.ZERO
@@ -37,12 +39,31 @@ func _setup_playtest() -> void:
 		eb.synergy_activated.connect(_on_synergy_activated)
 		eb.boss_spawned.connect(_on_boss_spawned)
 
+	_test_savegame_roundtrip()
+
 	_arena_scene = load(MAIN_ARENA_PATH) as PackedScene
 	if _arena_scene == null:
 		push_error("AutoPlaytest: Failed to load MainArena.tscn")
 		_errors += 1
 		return
 	_start_mission(_mission_idx)
+
+
+func _test_savegame_roundtrip() -> void:
+	var mm: Node = root.get_node_or_null("MissionManager")
+	if mm == null:
+		_errors += 1
+		return
+	var had_unlock_all: bool = mm.call("is_unlock_all_enabled") as bool
+	mm.call("set_unlock_all", true)
+	mm.call("_load_savegame")
+	var read_back: bool = mm.call("is_unlock_all_enabled") as bool
+	if not read_back:
+		push_error("AutoPlaytest: Savegame roundtrip failed!")
+		_errors += 1
+	else:
+		_savegame_ok = true
+	mm.call("set_unlock_all", had_unlock_all)
 
 
 func _on_part_attached(_part: Node3D, _data: Resource, _idx: int) -> void:
@@ -112,6 +133,8 @@ func _process(_delta: float) -> bool:
 		Input.action_press("magnet_pull")
 		Input.action_press("move_forward")
 		Input.action_press("move_right")
+		if _mission_idx == 1 and _step_in_mission == 6:
+			_trigger_synergy_test_parts()
 	elif _step_in_mission <= 24:
 		Input.action_release("magnet_pull")
 		Input.action_release("move_forward")
@@ -130,6 +153,8 @@ func _process(_delta: float) -> bool:
 				var eb: Node = root.get_node_or_null("EventBus")
 				if eb != null:
 					eb.boss_wave_triggered.emit(boss_path)
+	elif _step_in_mission == 33:
+		_damage_active_boss()
 	else:
 		Input.action_release("move_left")
 		Input.action_press("move_back")
@@ -150,9 +175,59 @@ func _process(_delta: float) -> bool:
 			_mission_idx += 1
 			_start_mission(_mission_idx)
 		else:
+			if _synergies_triggered < 2:
+				push_error("AutoPlaytest: Expected >=2 synergies triggered, got %d" % _synergies_triggered)
+				_errors += 1
+			if _bosses_damaged < 10:
+				push_error("AutoPlaytest: Expected 10 bosses damaged, got %d" % _bosses_damaged)
+				_errors += 1
 			_finish_and_quit()
 			return true
 	return false
+
+
+func _trigger_synergy_test_parts() -> void:
+	if _core == null:
+		return
+	var sock_mgr: Node = _core.get_node_or_null("SocketManager")
+	var part_scene: PackedScene = load("res://parts/BasePart.tscn") as PackedScene
+	if sock_mgr == null or part_scene == null:
+		return
+
+	var test_paths: Array[String] = [
+		"res://parts/resources/spear_barricade.tres",
+		"res://parts/resources/spear_barricade.tres",
+		"res://parts/resources/ballista.tres",
+		"res://parts/resources/ballista.tres",
+		"res://parts/resources/ballista.tres",
+		"res://parts/resources/wood_palisade.tres"
+	]
+	for p: String in test_paths:
+		var pd: Resource = load(p) as Resource
+		var part: Node3D = part_scene.instantiate() as Node3D
+		if pd == null or part == null:
+			continue
+		part.call("setup", pd, 0, Vector3.ZERO)
+		_arena.add_child(part)
+		part.global_position = _core.global_position
+		var idx: int = sock_mgr.call("request_socket_for_part", part) as int
+		if idx != -1:
+			sock_mgr.call("attach_part_to_socket", part, idx)
+			if p.ends_with("wood_palisade.tres") and part.has_method("ignite"):
+				part.call("ignite", 6.0)
+
+
+func _damage_active_boss() -> void:
+	var bosses: Array[Node] = get_nodes_in_group("bosses")
+	if bosses.is_empty():
+		return
+	var boss: Node = bosses[0]
+	if is_instance_valid(boss) and boss.has_method("take_damage"):
+		var hp_before: float = boss.get("current_hp") as float
+		boss.call("take_damage", 320.0, Vector3.ZERO, false)
+		var hp_after: float = boss.get("current_hp") as float
+		if hp_after < hp_before:
+			_bosses_damaged += 1
 
 
 func _damage_a_camp() -> void:
@@ -178,7 +253,9 @@ func _finish_and_quit() -> void:
 		"parts_attached": _parts_attached_total,
 		"synergies_triggered": _synergies_triggered,
 		"bosses_spawned": _bosses_spawned,
+		"bosses_damaged": _bosses_damaged,
 		"camps_damaged": _camps_damaged,
+		"savegame_ok": _savegame_ok,
 		"avg_step_ms": snappedf(avg_ms, 0.001)
 	}
 	print("METRICS_JSON: " + JSON.stringify(summary))
