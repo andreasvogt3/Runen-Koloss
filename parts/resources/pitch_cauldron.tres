@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PartData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://parts/PartData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+part_name = "Pechkessel"
+category = 3
+max_hp = 60.0
+weight = 6.5
+is_flammable = true
+weapon_damage = 0.0
+fire_rate = 0.0
+color = Color(0.263, 0.286, 0.322, 1)
+mesh_type = 7
+accent_color = Color(1, 0.42, 0.169, 1)
+contact_damage = 20.0
+shrapnel_damage = 38.0
+projectile_range = 0.0
+projectile_speed = 0.0
+is_aoe_projectile = false
+aoe_radius = 0.0
+causes_burn = true
+is_merged_upgrade = false

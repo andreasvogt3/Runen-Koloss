@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WaveData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/WaveData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+wave_number = 4
+wave_title = "Belagerungsring"
+footman_count = 10
+archer_count = 6
+lancer_count = 4
+catapult_count = 2
+spawn_interval = 0.65
+hp_multiplier = 1.4
+damage_multiplier = 1.2
+camp_count = 4

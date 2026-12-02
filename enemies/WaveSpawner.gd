@@ -1,0 +1,158 @@
+class_name WaveSpawner
+extends Node
+
+## Datengetriebener Wellen-Spawner fuer die mittelalterlichen Gegnerwellen.
+
+const WAVE_PATHS: Array[String] = [
+	"res://enemies/waves/wave_01.tres",
+	"res://enemies/waves/wave_02.tres",
+	"res://enemies/waves/wave_03.tres",
+	"res://enemies/waves/wave_04.tres",
+	"res://enemies/waves/wave_05.tres"
+]
+
+const ENEMY_SCENE_PATH: String = "res://enemies/BaseEnemy.tscn"
+const FOOTMAN_DATA_PATH: String = "res://enemies/data/footman.tres"
+const ARCHER_DATA_PATH: String = "res://enemies/data/archer.tres"
+const LANCER_DATA_PATH: String = "res://enemies/data/lancer.tres"
+const CATAPULT_DATA_PATH: String = "res://enemies/data/siege_catapult.tres"
+
+var current_wave_number: int = 0
+var total_kills: int = 0
+
+var _enemy_scene: PackedScene = null
+var _waves: Array[WaveData] = []
+var _footman_data: EnemyData = null
+var _archer_data: EnemyData = null
+var _lancer_data: EnemyData = null
+var _catapult_data: EnemyData = null
+
+var _enemies_container: Node3D = null
+var _spawn_points: Array[Node3D] = []
+var _spawn_queue: Array[EnemyData] = []
+var _active_wave: WaveData = null
+var _spawn_timer: float = 0.0
+var _alive_count: int = 0
+var _wave_running: bool = false
+
+
+func _ready() -> void:
+	add_to_group("wave_spawner")
+	_enemy_scene = load(ENEMY_SCENE_PATH) as PackedScene
+	_footman_data = load(FOOTMAN_DATA_PATH) as EnemyData
+	_archer_data = load(ARCHER_DATA_PATH) as EnemyData
+	_lancer_data = load(LANCER_DATA_PATH) as EnemyData
+	_catapult_data = load(CATAPULT_DATA_PATH) as EnemyData
+
+	for path: String in WAVE_PATHS:
+		var wd: WaveData = load(path) as WaveData
+		if wd != null:
+			_waves.append(wd)
+
+	EventBus.enemy_killed.connect(_on_enemy_killed)
+
+
+func setup_references(enemies_container: Node3D, spawn_points_parent: Node3D) -> void:
+	_enemies_container = enemies_container
+	_spawn_points.clear()
+	if spawn_points_parent != null:
+		for child: Node in spawn_points_parent.get_children():
+			var marker: Node3D = child as Node3D
+			if marker != null:
+				_spawn_points.append(marker)
+
+
+func start_next_wave() -> void:
+	current_wave_number += 1
+	_active_wave = _get_wave_config(current_wave_number)
+	_spawn_queue.clear()
+
+	for i: int in range(_active_wave.footman_count):
+		_spawn_queue.append(_footman_data)
+	for i: int in range(_active_wave.archer_count):
+		_spawn_queue.append(_archer_data)
+	for i: int in range(_active_wave.lancer_count):
+		_spawn_queue.append(_lancer_data)
+	for i: int in range(_active_wave.catapult_count):
+		_spawn_queue.append(_catapult_data)
+
+	_spawn_queue.shuffle()
+	_alive_count = _spawn_queue.size()
+	_spawn_timer = 0.5
+	_wave_running = true
+
+	EventBus.wave_started.emit(current_wave_number, _active_wave.wave_title, _alive_count)
+	EventBus.enemy_count_changed.emit(_alive_count)
+
+
+func get_camp_count_for_wave() -> int:
+	if _active_wave != null:
+		return _active_wave.camp_count
+	return 3
+
+
+func _get_wave_config(wave_num: int) -> WaveData:
+	if wave_num <= _waves.size() and wave_num >= 1:
+		return _waves[wave_num - 1]
+	var base: WaveData = _waves[_waves.size() - 1] if not _waves.is_empty() else WaveData.new()
+	var extra_waves: int = wave_num - _waves.size()
+	var scaled: WaveData = WaveData.new()
+	scaled.wave_number = wave_num
+	scaled.wave_title = "Endloser Ansturm %d" % wave_num
+	scaled.footman_count = base.footman_count + extra_waves * 3
+	scaled.archer_count = base.archer_count + extra_waves * 2
+	scaled.lancer_count = base.lancer_count + extra_waves
+	scaled.catapult_count = base.catapult_count + int(extra_waves / 2.0)
+	scaled.spawn_interval = maxf(base.spawn_interval - extra_waves * 0.04, 0.32)
+	scaled.hp_multiplier = base.hp_multiplier + float(extra_waves) * 0.25
+	scaled.damage_multiplier = base.damage_multiplier + float(extra_waves) * 0.14
+	scaled.camp_count = mini(base.camp_count + 1, 7)
+	return scaled
+
+
+func _process(delta: float) -> void:
+	if not _wave_running:
+		return
+	if _spawn_queue.is_empty():
+		return
+
+	_spawn_timer -= delta
+	if _spawn_timer <= 0.0:
+		_spawn_timer = _active_wave.spawn_interval if _active_wave != null else 0.75
+		_spawn_next_enemy()
+
+
+func _spawn_next_enemy() -> void:
+	if _spawn_queue.is_empty() or _enemy_scene == null or _enemies_container == null:
+		return
+	var data: EnemyData = _spawn_queue.pop_back() as EnemyData
+	if data == null:
+		return
+
+	var enemy: BaseEnemy = _enemy_scene.instantiate() as BaseEnemy
+	if enemy == null:
+		return
+
+	var hp_mult: float = _active_wave.hp_multiplier if _active_wave != null else 1.0
+	var dmg_mult: float = _active_wave.damage_multiplier if _active_wave != null else 1.0
+	enemy.configure(data, hp_mult, dmg_mult)
+
+	var spawn_pos: Vector3 = Vector3(24.0, 0.0, 0.0)
+	if not _spawn_points.is_empty():
+		var marker: Node3D = _spawn_points[randi() % _spawn_points.size()]
+		spawn_pos = marker.global_position + Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5))
+
+	_enemies_container.add_child(enemy)
+	enemy.global_position = Vector3(spawn_pos.x, 0.0, spawn_pos.z)
+
+
+func _on_enemy_killed(_enemy: Node3D, _data: Resource, _pos: Vector3) -> void:
+	total_kills += 1
+	if not _wave_running:
+		return
+	_alive_count = maxi(_alive_count - 1, 0)
+	EventBus.enemy_count_changed.emit(_alive_count)
+
+	if _alive_count <= 0 and _spawn_queue.is_empty():
+		_wave_running = false
+		EventBus.wave_completed.emit(current_wave_number)

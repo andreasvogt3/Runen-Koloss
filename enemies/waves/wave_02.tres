@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WaveData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/WaveData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+wave_number = 2
+wave_title = "Pfeilregen"
+footman_count = 8
+archer_count = 6
+lancer_count = 0
+catapult_count = 0
+spawn_interval = 0.8
+hp_multiplier = 1.12
+damage_multiplier = 1.05
+camp_count = 3

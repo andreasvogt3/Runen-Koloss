@@ -1,0 +1,228 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/HUD.gd" id="1"]
+
+[node name="HUD" type="CanvasLayer"]
+process_mode = 3
+script = ExtResource("1")
+
+[node name="RootControl" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopLeftPanel" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 330.0
+offset_bottom = 180.0
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/TopLeftPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HPLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
+layout_mode = 2
+text = "Kern-HP: 120 / 120"
+
+[node name="HPBar" type="ProgressBar" parent="RootControl/TopLeftPanel/VBox"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+max_value = 120.0
+value = 120.0
+show_percentage = false
+
+[node name="PartsLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
+layout_mode = 2
+text = "Bauteile: 0 / 42"
+
+[node name="MassSpeedLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
+layout_mode = 2
+text = "Masse: 10 kg  |  Tempo: 100%"
+
+[node name="ShrapnelLabel" type="Label" parent="RootControl/TopLeftPanel/VBox"]
+layout_mode = 2
+text = "[LEERTASTE] Keine Teile angedockt"
+
+[node name="ShrapnelBar" type="ProgressBar" parent="RootControl/TopLeftPanel/VBox"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+value = 100.0
+show_percentage = false
+
+[node name="TopCenterPanel" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -210.0
+offset_top = 18.0
+offset_right = 210.0
+offset_bottom = 86.0
+grow_horizontal = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/TopCenterPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="WaveLabel" type="Label" parent="RootControl/TopCenterPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "WELLE 1  —  Vorhut der Ebene"
+horizontal_alignment = 1
+
+[node name="EnemiesLabel" type="Label" parent="RootControl/TopCenterPanel/VBox"]
+layout_mode = 2
+text = "Gegner verbleibend: 0"
+horizontal_alignment = 1
+
+[node name="SynergyToastLabel" type="Label" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 104.0
+offset_right = 260.0
+offset_bottom = 166.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.878, 0.682, 0.235, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 18
+text = "SYNERGIE AKTIVIERT"
+horizontal_alignment = 1
+
+[node name="TopRightPanel" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -350.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = 138.0
+grow_horizontal = 0
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/TopRightPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ShardsLabel" type="Label" parent="RootControl/TopRightPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.714, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Runen-Splitter: 0"
+
+[node name="SynergiesLabel" type="Label" parent="RootControl/TopRightPanel/VBox"]
+layout_mode = 2
+text = "Steine: 0 / 10  |  Brandholz: 0  |  Triboke: 0"
+
+[node name="BottomControlsPanel" type="PanelContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -330.0
+offset_top = -54.0
+offset_right = 330.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="HintLabel" type="Label" parent="RootControl/BottomControlsPanel"]
+layout_mode = 2
+text = "[WASD] Rollen   |   [Rechtsklick halten] Assimilieren   |   [Leertaste] Runen-Ausstoss"
+horizontal_alignment = 1
+
+[node name="UpgradeOverlay" type="ColorRect" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.05, 0.07, 0.72)
+
+[node name="Center" type="CenterContainer" parent="RootControl/UpgradeOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="RootControl/UpgradeOverlay/Center"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/UpgradeOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="RootControl/UpgradeOverlay/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.878, 0.682, 0.235, 1)
+theme_override_font_sizes/font_size = 26
+text = "RUNEN-SCHMIEDE"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="RootControl/UpgradeOverlay/Center/Panel/VBox"]
+layout_mode = 2
+text = "Waehle ein permanentes Upgrade:"
+horizontal_alignment = 1
+
+[node name="CardsBox" type="HBoxContainer" parent="RootControl/UpgradeOverlay/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="GameOverOverlay" type="ColorRect" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.03, 0.04, 0.82)
+
+[node name="Center" type="CenterContainer" parent="RootControl/GameOverOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="RootControl/GameOverOverlay/Center"]
+custom_minimum_size = Vector2(380, 240)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/GameOverOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="GameOverTitle" type="Label" parent="RootControl/GameOverOverlay/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.25, 0.25, 1)
+theme_override_font_sizes/font_size = 30
+text = "DER RUNEN-KOLOSS FIEL"
+horizontal_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="RootControl/GameOverOverlay/Center/Panel/VBox"]
+layout_mode = 2
+text = "Erreichte Welle: 1"
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="RootControl/GameOverOverlay/Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Erneut versuchen"

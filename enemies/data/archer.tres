@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/EnemyData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+enemy_name = "Brand-Bogenschuetze"
+enemy_type = 1
+max_hp = 30.0
+move_speed = 3.9
+attack_damage = 9.0
+attack_range = 15.0
+attack_cooldown = 2.2
+is_ranged = true
+fires_flaming_arrows = true
+is_arrow_attack = true
+projectile_speed = 17.5
+aoe_radius = 0.0
+charge_multiplier = 1.0
+knockback_resistance = 0.0
+xp_value = 12
+primary_color = Color(0.722, 0.231, 0.231, 1)
+secondary_color = Color(0.329, 0.451, 0.278, 1)
+collision_radius = 0.48

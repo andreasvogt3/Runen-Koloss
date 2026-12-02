@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://systems/UpgradeData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+upgrade_id = "core_hp"
+title = "Runen-Herz"
+description = "+35 Max-HP fuer den Kern und volle Heilung von 40% HP."
+accent_color = Color(0.329, 0.75, 0.41, 1)
+stat_type = 1
+value = 35.0

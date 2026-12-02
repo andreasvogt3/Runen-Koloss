@@ -1,0 +1,126 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://world/MainArena.gd" id="1"]
+[ext_resource type="PackedScene" path="res://core/Core.tscn" id="2"]
+[ext_resource type="Script" path="res://systems/SynergyManager.gd" id="3"]
+[ext_resource type="Script" path="res://systems/JuiceManager.gd" id="4"]
+[ext_resource type="Script" path="res://enemies/WaveSpawner.gd" id="5"]
+[ext_resource type="PackedScene" path="res://ui/HUD.tscn" id="6"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_arena"]
+sky_top_color = Color(0.28, 0.42, 0.58, 1)
+sky_horizon_color = Color(0.72, 0.78, 0.82, 1)
+ground_bottom_color = Color(0.22, 0.28, 0.19, 1)
+ground_horizon_color = Color(0.45, 0.52, 0.38, 1)
+
+[sub_resource type="Sky" id="Sky_arena"]
+sky_material = SubResource("ProceduralSkyMaterial_arena")
+
+[sub_resource type="Environment" id="Environment_arena"]
+background_mode = 2
+sky = SubResource("Sky_arena")
+ambient_light_source = 3
+ambient_light_energy = 0.55
+glow_enabled = true
+glow_intensity = 0.45
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(72, 1, 72)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(72, 1, 72)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moss"]
+albedo_color = Color(0.329, 0.451, 0.278, 1)
+roughness = 0.88
+
+[node name="MainArena" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_arena")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.451985, 0.353129, 0, 0.615661, 0.788011, -0.573576, -0.645501, 0.50432, 0, 22, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.35
+shadow_enabled = true
+
+[node name="ArenaGround" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ArenaGround"]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="GroundMesh" type="MeshInstance3D" parent="ArenaGround"]
+mesh = SubResource("BoxMesh_ground")
+material_override = SubResource("StandardMaterial3D_moss")
+
+[node name="CameraRig" type="Node3D" parent="."]
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+transform = Transform3D(1, 0, 0, 0, 0.601815, 0.798636, 0, -0.798636, 0.601815, 0, 20.5, 15.5)
+fov = 48.0
+
+[node name="Core" parent="." instance=ExtResource("2")]
+
+[node name="PartsContainer" type="Node3D" parent="."]
+
+[node name="EnemiesContainer" type="Node3D" parent="."]
+
+[node name="ProjectilesContainer" type="Node3D" parent="."]
+
+[node name="EffectsContainer" type="Node3D" parent="."]
+
+[node name="CampsContainer" type="Node3D" parent="."]
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="SP_01" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.5, 0, 0)
+
+[node name="SP_02" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 0, 13.2)
+
+[node name="SP_03" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.2, 0, 23)
+
+[node name="SP_04" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 26.5)
+
+[node name="SP_05" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.2, 0, 23)
+
+[node name="SP_06" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23, 0, 13.2)
+
+[node name="SP_07" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26.5, 0, 0)
+
+[node name="SP_08" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23, 0, -13.2)
+
+[node name="SP_09" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.2, 0, -23)
+
+[node name="SP_10" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -26.5)
+
+[node name="SP_11" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.2, 0, -23)
+
+[node name="SP_12" type="Marker3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 0, -13.2)
+
+[node name="SynergyManager" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="JuiceManager" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="WaveSpawner" type="Node" parent="."]
+script = ExtResource("5")
+
+[node name="HUD" parent="." instance=ExtResource("6")]

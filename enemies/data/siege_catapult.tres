@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/EnemyData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+enemy_name = "Belagerungs-Katapult"
+enemy_type = 3
+max_hp = 160.0
+move_speed = 2.1
+attack_damage = 34.0
+attack_range = 23.0
+attack_cooldown = 4.2
+is_ranged = true
+fires_flaming_arrows = false
+is_arrow_attack = false
+projectile_speed = 12.5
+aoe_radius = 4.0
+charge_multiplier = 1.0
+knockback_resistance = 0.85
+xp_value = 35
+primary_color = Color(0.722, 0.231, 0.231, 1)
+secondary_color = Color(0.263, 0.286, 0.322, 1)
+collision_radius = 1.05

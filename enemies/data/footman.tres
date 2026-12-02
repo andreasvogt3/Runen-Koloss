@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://enemies/EnemyData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+enemy_name = "Fussknecht"
+enemy_type = 0
+max_hp = 42.0
+move_speed = 4.6
+attack_damage = 10.0
+attack_range = 1.9
+attack_cooldown = 1.1
+is_ranged = false
+fires_flaming_arrows = false
+is_arrow_attack = false
+projectile_speed = 18.0
+aoe_radius = 0.0
+charge_multiplier = 1.0
+knockback_resistance = 0.1
+xp_value = 8
+primary_color = Color(0.722, 0.231, 0.231, 1)
+secondary_color = Color(0.263, 0.286, 0.322, 1)
+collision_radius = 0.52

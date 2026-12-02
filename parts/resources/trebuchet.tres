@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PartData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://parts/PartData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+part_name = "Tribok"
+category = 2
+max_hp = 140.0
+weight = 11.0
+is_flammable = false
+weapon_damage = 88.0
+fire_rate = 0.55
+color = Color(0.878, 0.682, 0.235, 1)
+mesh_type = 8
+accent_color = Color(0.353, 0.231, 0.133, 1)
+contact_damage = 25.0
+shrapnel_damage = 75.0
+projectile_range = 28.0
+projectile_speed = 18.0
+is_aoe_projectile = true
+aoe_radius = 5.5
+causes_burn = true
+is_merged_upgrade = true

@@ -1,0 +1,15 @@
+# Godot 4.x ignores
+.godot/
+.import/
+export_presets.cfg
+*.translation
+
+# Mono / C# (optional)
+.mono/
+data_*/
+
+# OS files
+.DS_Store
+Thumbs.db
+neues-spiel/
+

@@ -1,0 +1,227 @@
+class_name SocketManager
+extends Node3D
+
+## Verwaltet 3 konzentrische Ringe aus Andock-Knotenpunkten (6 / 12 / 24 = 42 Slots) um den Kern.
+
+const RING_CONFIGS: Array[Dictionary] = [
+	{"count": 6, "radius": 1.55, "offset": 0.0},
+	{"count": 12, "radius": 2.65, "offset": PI / 12.0},
+	{"count": 24, "radius": 3.80, "offset": 0.0}
+]
+
+const SHRAPNEL_CORE_CLEARANCE: float = 0.65
+
+var _sockets: Array[Node3D] = []
+var _occupants: Array[BasePart] = []
+var _reserved_by: Array[BasePart] = []
+var _ring_indices: Array[int] = []
+var _part_hp_mult: float = 1.0
+
+
+func _ready() -> void:
+	_build_concentric_sockets()
+
+
+func _build_concentric_sockets() -> void:
+	for ring_idx: int in range(RING_CONFIGS.size()):
+		var cfg: Dictionary = RING_CONFIGS[ring_idx]
+		var count: int = cfg["count"] as int
+		var radius: float = cfg["radius"] as float
+		var angle_offset: float = cfg["offset"] as float
+
+		for i: int in range(count):
+			var angle: float = angle_offset + (float(i) / float(count)) * TAU
+			var pos: Vector3 = Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
+			var marker: Node3D = Node3D.new()
+			marker.name = "Socket_R%d_%d" % [ring_idx + 1, i]
+			marker.position = pos
+			marker.rotation.y = angle
+			add_child(marker)
+			_sockets.append(marker)
+			_occupants.append(null)
+			_reserved_by.append(null)
+			_ring_indices.append(ring_idx)
+
+
+func get_max_sockets() -> int:
+	return _sockets.size()
+
+
+func get_socket_node(index: int) -> Node3D:
+	if index < 0 or index >= _sockets.size():
+		return null
+	return _sockets[index]
+
+
+func set_part_hp_mult(mult: float) -> void:
+	_part_hp_mult = mult
+
+
+func request_socket_for_part(part: BasePart) -> int:
+	if part == null or not is_instance_valid(part):
+		return -1
+
+	for ring_idx: int in range(RING_CONFIGS.size()):
+		var best_idx: int = -1
+		var best_dist_sq: float = INF
+		for idx: int in range(_sockets.size()):
+			if _ring_indices[idx] != ring_idx:
+				continue
+			if _occupants[idx] != null and is_instance_valid(_occupants[idx]):
+				continue
+			if _reserved_by[idx] != null and is_instance_valid(_reserved_by[idx]) and _reserved_by[idx] != part:
+				continue
+			var sock_pos: Vector3 = _sockets[idx].global_position
+			var dist_sq: float = sock_pos.distance_squared_to(part.global_position)
+			if dist_sq < best_dist_sq:
+				best_dist_sq = dist_sq
+				best_idx = idx
+		if best_idx != -1:
+			_reserved_by[best_idx] = part
+			return best_idx
+	return -1
+
+
+func release_reservation(socket_index: int, part: BasePart) -> void:
+	if socket_index >= 0 and socket_index < _reserved_by.size():
+		if _reserved_by[socket_index] == part:
+			_reserved_by[socket_index] = null
+
+
+func attach_part_to_socket(part: BasePart, socket_index: int) -> bool:
+	if part == null or not is_instance_valid(part):
+		return false
+	if socket_index < 0 or socket_index >= _sockets.size():
+		return false
+	if _occupants[socket_index] != null and is_instance_valid(_occupants[socket_index]):
+		return false
+
+	_reserved_by[socket_index] = null
+	_occupants[socket_index] = part
+
+	var socket_node: Node3D = _sockets[socket_index]
+	var old_parent: Node = part.get_parent()
+	if old_parent != null:
+		old_parent.remove_child(part)
+	socket_node.add_child(part)
+	part.position = Vector3.ZERO
+	part.rotation = Vector3.ZERO
+	part.scale = Vector3.ONE
+
+	var core_node: Node3D = get_parent() as Node3D
+	part.mark_attached(socket_index, self, core_node, _part_hp_mult)
+	EventBus.part_attached.emit(part, part.part_data, socket_index)
+	return true
+
+
+func detach_part(part: BasePart) -> void:
+	for idx: int in range(_occupants.size()):
+		if _occupants[idx] == part:
+			_occupants[idx] = null
+		if _reserved_by[idx] == part:
+			_reserved_by[idx] = null
+
+
+func cancel_all_pulling_reservations() -> void:
+	for idx: int in range(_reserved_by.size()):
+		var res_part: BasePart = _reserved_by[idx]
+		if res_part != null and is_instance_valid(res_part) and res_part.state == BasePart.PartState.PULLING:
+			res_part.cancel_pull_to_loose()
+		_reserved_by[idx] = null
+
+
+func blast_all_parts(origin: Vector3, damage_mult: float, parts_container: Node3D) -> int:
+	cancel_all_pulling_reservations()
+	var fired_count: int = 0
+	for idx: int in range(_occupants.size()):
+		var part: BasePart = _occupants[idx]
+		if part == null or not is_instance_valid(part):
+			_occupants[idx] = null
+			continue
+		var world_pos: Vector3 = part.global_position
+		var dir: Vector3 = Vector3(world_pos.x - origin.x, 0.0, world_pos.z - origin.z)
+		if dir.length_squared() < 0.01:
+			var angle: float = _sockets[idx].global_rotation.y
+			dir = Vector3(sin(angle), 0.0, cos(angle))
+		else:
+			dir = dir.normalized()
+
+		_occupants[idx] = null
+		var socket_node: Node3D = _sockets[idx]
+		if part.get_parent() == socket_node:
+			socket_node.remove_child(part)
+		if parts_container != null and is_instance_valid(parts_container):
+			parts_container.add_child(part)
+		part.global_position = Vector3(world_pos.x, 0.55, world_pos.z) + dir * SHRAPNEL_CORE_CLEARANCE
+		part.launch_as_shrapnel(dir, damage_mult)
+		EventBus.part_detached.emit(part, part.part_data, idx)
+		fired_count += 1
+	return fired_count
+
+
+func merge_parts_into_trebuchet(parts_to_merge: Array[BasePart], trebuchet_data: PartData) -> BasePart:
+	if parts_to_merge.size() < 3 or trebuchet_data == null:
+		return null
+	var kept_part: BasePart = parts_to_merge[0]
+	if kept_part == null or not is_instance_valid(kept_part):
+		return null
+
+	for i: int in range(1, parts_to_merge.size()):
+		var sacrificed: BasePart = parts_to_merge[i]
+		if sacrificed != null and is_instance_valid(sacrificed):
+			var sock_idx: int = sacrificed.socket_index
+			var sac_data: PartData = sacrificed.part_data
+			detach_part(sacrificed)
+			VisualBuilder.spawn_burst_particles(get_tree().current_scene, sacrificed.global_position, VisualBuilder.COL_GOLD, 12, 6.0, 0.2)
+			sacrificed.queue_free()
+			EventBus.part_detached.emit(sacrificed, sac_data, sock_idx)
+
+	kept_part.upgrade_to_data(trebuchet_data, _part_hp_mult)
+	VisualBuilder.spawn_burst_particles(get_tree().current_scene, kept_part.global_position, VisualBuilder.COL_GOLD, 24, 8.0, 0.25)
+	return kept_part
+
+
+func get_attached_parts() -> Array[BasePart]:
+	var result: Array[BasePart] = []
+	for idx: int in range(_occupants.size()):
+		var part: BasePart = _occupants[idx]
+		if part != null and is_instance_valid(part):
+			result.append(part)
+		else:
+			_occupants[idx] = null
+	return result
+
+
+func get_attached_count() -> int:
+	return get_attached_parts().size()
+
+
+func get_total_weight() -> float:
+	var weight_sum: float = 0.0
+	for part: BasePart in get_attached_parts():
+		if part.part_data != null:
+			weight_sum += part.part_data.weight
+	return weight_sum
+
+
+func get_outer_radius() -> float:
+	var max_ring: int = -1
+	for idx: int in range(_occupants.size()):
+		if _occupants[idx] != null and is_instance_valid(_occupants[idx]):
+			if _ring_indices[idx] > max_ring:
+				max_ring = _ring_indices[idx]
+	match max_ring:
+		0:
+			return 2.0
+		1:
+			return 3.1
+		2:
+			return 4.3
+		_:
+			return 1.0
+
+
+func apply_hp_upgrade(new_mult: float, heal_fraction: float) -> void:
+	_part_hp_mult = new_mult
+	for part: BasePart in get_attached_parts():
+		part.apply_hp_bonus(new_mult, heal_fraction)
