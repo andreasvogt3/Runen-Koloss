@@ -3,3 +3,4 @@
 | Iter | Fokus | Änderung | Metriken | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | 01/50 | Playtest-Bot & Baseline | `tests/AutoPlaytest.gd`, `tests/verify_all.ps1`, `tests/iteration_log.md` erstellt | `missions=10`, `bosses=10`, `parts=4`, `stuck=113`, `step_ms=0.084`, `log_err=25 (DamageNumber3D !is_inside_tree)` | BASELINE (gefunden: `DamageNumber3D` + `Projectile/FireZone/RuneShard` `global_position` vor `add_child`) |
+| 02/50 | Baseline-Fehlerbehebung | `DamageNumber3D`, `FireZone`, `RuneShard` (`global_position` erst in `_ready()`), `AutoPlaytest` Physik-Frame-Messung | `missions=10`, `bosses=10`, `stuck=0`, `step_ms=0.062`, `log_err=0` | PASS |

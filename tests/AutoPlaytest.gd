@@ -21,6 +21,7 @@ var _camps_damaged: int = 0
 var _total_step_us: int = 0
 var _total_steps: int = 0
 var _prev_core_pos: Vector3 = Vector3.ZERO
+var _last_phys_frame: int = 0
 var _initialized_playtest: bool = false
 
 
@@ -134,10 +135,13 @@ func _process(_delta: float) -> bool:
 		Input.action_press("move_back")
 
 	if _core != null and is_instance_valid(_core) and _step_in_mission > 4 and _step_in_mission <= 24:
-		var moved: float = Vector2(_core.global_position.x - _prev_core_pos.x, _core.global_position.z - _prev_core_pos.z).length()
-		if moved < 0.01:
-			_stuck_frames += 1
-		_prev_core_pos = _core.global_position
+		var cur_phys: int = Engine.get_physics_frames()
+		if cur_phys > _last_phys_frame:
+			_last_phys_frame = cur_phys
+			var moved: float = Vector2(_core.global_position.x - _prev_core_pos.x, _core.global_position.z - _prev_core_pos.z).length()
+			if moved < 0.01:
+				_stuck_frames += 1
+			_prev_core_pos = _core.global_position
 
 	_total_step_us += (Time.get_ticks_usec() - t0)
 

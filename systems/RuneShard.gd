@@ -14,15 +14,18 @@ var value: int = 5
 var _velocity: Vector3 = Vector3.ZERO
 var _age: float = 0.0
 var _visual: MeshInstance3D = null
+var _spawn_pos: Vector3 = Vector3.ZERO
 
 
 func configure(world_pos: Vector3, shard_value: int, launch_vel: Vector3) -> void:
-	global_position = Vector3(world_pos.x, HOVER_HEIGHT, world_pos.z)
+	_spawn_pos = world_pos
 	value = shard_value
 	_velocity = launch_vel
 
 
 func _ready() -> void:
+	var gy: float = MedievalLevelBuilder.get_ground_y(get_tree(), _spawn_pos.x, _spawn_pos.z)
+	global_position = Vector3(_spawn_pos.x, gy + HOVER_HEIGHT, _spawn_pos.z)
 	add_to_group("rune_shards")
 	collision_layer = LAYER_PICKUPS
 	collision_mask = 0

@@ -4,10 +4,11 @@ extends Node3D
 ## Schwebende 3D-Schadenszahl mit Krit-Hervorhebung bei Synergie-Treffern.
 
 var _label: Label3D = null
+var _spawn_pos: Vector3 = Vector3.ZERO
 
 
 func configure(world_pos: Vector3, amount: float, color: Color, is_crit: bool) -> void:
-	global_position = world_pos + Vector3(randf_range(-0.35, 0.35), 1.45, randf_range(-0.35, 0.35))
+	_spawn_pos = world_pos + Vector3(randf_range(-0.35, 0.35), 1.45, randf_range(-0.35, 0.35))
 	_label = Label3D.new()
 	_label.text = "%d!" % int(round(amount)) if is_crit else "%d" % int(round(amount))
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -20,6 +21,7 @@ func configure(world_pos: Vector3, amount: float, color: Color, is_crit: bool) -
 
 
 func _ready() -> void:
+	global_position = _spawn_pos
 	if _label == null:
 		queue_free()
 		return

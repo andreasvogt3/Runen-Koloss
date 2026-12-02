@@ -15,17 +15,19 @@ var dps: float = 14.0
 var _elapsed: float = 0.0
 var _tick_timer: float = 0.0
 var _disc_mat: StandardMaterial3D = null
+var _spawn_pos: Vector3 = Vector3.ZERO
 
 
 func configure(world_pos: Vector3, zone_radius: float, zone_duration: float, zone_dps: float) -> void:
-	global_position = Vector3(world_pos.x, 0.08, world_pos.z)
+	_spawn_pos = world_pos
 	radius = zone_radius
 	duration = zone_duration
 	dps = zone_dps
 
 
 func _ready() -> void:
-	global_position.y = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z) + 0.08
+	var gy: float = MedievalLevelBuilder.get_ground_y(get_tree(), _spawn_pos.x, _spawn_pos.z)
+	global_position = Vector3(_spawn_pos.x, gy + 0.08, _spawn_pos.z)
 	monitoring = true
 	monitorable = false
 	collision_layer = 0
