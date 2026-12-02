@@ -55,6 +55,7 @@ var _is_dead: bool = false
 var _parts_container: Node3D = null
 var _ram_cooldowns: Dictionary = {}
 var _synergy_manager: Node = null
+var _squash_tween: Tween = null
 
 
 func _ready() -> void:
@@ -174,6 +175,23 @@ func _update_visual_roll(delta: float) -> void:
 		var roll_axis: Vector3 = Vector3.UP.cross(horiz_vel.normalized()).normalized()
 		if roll_axis.length_squared() > 0.01:
 			visual_pivot.rotate(roll_axis, (speed / 0.78) * delta)
+	var target_tilt_x: float = clampf(velocity.z * 0.0085, -0.10, 0.10)
+	var target_tilt_z: float = clampf(-velocity.x * 0.0085, -0.10, 0.10)
+	socket_manager.rotation.x = lerpf(socket_manager.rotation.x, target_tilt_x, minf(delta * 8.0, 1.0))
+	socket_manager.rotation.z = lerpf(socket_manager.rotation.z, target_tilt_z, minf(delta * 8.0, 1.0))
+
+
+func _play_core_squash(intensity: float = 1.0) -> void:
+	if visual_pivot == null or not is_instance_valid(visual_pivot):
+		return
+	if _squash_tween != null and _squash_tween.is_running():
+		_squash_tween.kill()
+	var stretch: float = 1.0 + 0.24 * intensity
+	var compress: float = 1.0 - 0.18 * intensity
+	visual_pivot.scale = Vector3(stretch, compress, stretch)
+	_squash_tween = create_tween()
+	_squash_tween.tween_property(visual_pivot, "scale", Vector3(0.90, 1.14, 0.90), 0.08).set_ease(Tween.EASE_OUT)
+	_squash_tween.tween_property(visual_pivot, "scale", Vector3.ONE, 0.13).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func _process_avalanche_synergy(delta: float, input_vec: Vector2) -> void:
@@ -312,12 +330,14 @@ func _process_core_ramming() -> void:
 			_ram_cooldowns[id] = CORE_RAM_COOLDOWN
 			var kb_dir: Vector3 = Vector3(body.global_position.x - global_position.x, 0.0, body.global_position.z - global_position.z).normalized()
 			body.call("take_damage", CORE_RAM_DAMAGE, kb_dir * 7.5, false)
+			_play_core_squash(0.75)
 		elif body.is_in_group("destructible_camps") and body.has_method("take_damage"):
 			var camp_id: int = body.get_instance_id()
 			if _ram_cooldowns.has(camp_id):
 				continue
 			_ram_cooldowns[camp_id] = CORE_RAM_COOLDOWN
 			body.call("take_damage", CORE_RAM_DAMAGE * 1.4)
+			_play_core_squash(0.85)
 
 
 func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
@@ -334,6 +354,7 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 	velocity += Vector3(knockback.x, 0.0, knockback.z) * 0.45
 
 	VisualBuilder.flash_node_meshes(visual_pivot, 0.09)
+	_play_core_squash(1.1)
 	EventBus.request_hit_stop.emit(0.04)
 	EventBus.request_screen_shake.emit(0.42, 0.22)
 	EventBus.core_damaged.emit(current_hp, max_hp, amount)
