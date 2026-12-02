@@ -27,3 +27,8 @@
 | 23/50 | Synergie-Feinschliff (Brennender Rammbock & Lawinen-Masse) | `SynergyManager.gd`: Ring-gewichtete Skalierung, Flammenspur/Aura & Nachbeben-Steinpuffer | `synergies=3`, `log_err=0` | PASS |
 | 24/50 | Synergie-Feinschliff (Belagerungs-Krone & Eiserne Jungfrau) | `SynergyManager.gd`: Kronen-Kadenzeffekt + Fokus-Artillerie & Stachel-Vergeltungsschockwelle mit Anti-Spam-Guards | `synergies=3`, `log_err=0` | PASS |
 | 25/50 | Upgrade-Balancing (alle 6 `.tres`-Upgrades) | `systems/upgrades/*.tres`: Ausgeglichene Werte & praezise Beschreibungen gegen Autopick-Verzerrung | `missions=10`, `savegame=true`, `log_err=0` | PASS |
+| 26/50 | Boss 1 (Dorfvogt) Balance & Crash-Stun | `boss_01.tres` + `BossController.gd`: Faireres Tempo (`3.7`), Telegraph-Fahrspur & Lager/Wand-Aufprall-Stun | `bosses=10`, `log_err=0` | PASS |
+| 27/50 | Boss 2 (Meister-Pyromane) Pechfass-Salven | `boss_02.tres` + `BossController.gd`: 0.65s Windup-Telegraph, Phase-2 Feuerfaecher & Stagger-Unterbrechung | `bosses=10`, `shrapnel=4`, `log_err=0` | PASS |
+| 28/50 | Boss 3 (Brueckenwaechter) Schildbruch & Funken | `boss_03.tres` + `BossController.gd`: Frontschild-Abpraller (15% Dmg) + Schrapnell-Schildbruch (3.2s Stun, 1.3x Crit) | `bosses=10`, `stuck=2`, `log_err=0` | PASS |
+| 29/50 | Boss 4 (Waldsaege) Saege-Blockade an Stein | `boss_04.tres` + `BossController.gd`: Steintreffer klemmt Saege ein (2.0s Stun + Selbstschaden) & Phase-2 Wirbel-Salve | `bosses=10`, `log_err=0` | PASS |
+| 30/50 | Boss 5 (Granit-Brecher) Sprung-Telegraph & Sterne | `boss_05.tres` + `BossController.gd`: Skaliertes 5.2m Lande-Telegraph, Fels-Eruption & rotierende Betaeubungs-Sterne | `bosses=10`, `step_ms=0.104`, `log_err=0` | PASS |
