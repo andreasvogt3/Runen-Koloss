@@ -367,21 +367,30 @@ static func _add_iron_corner_brackets(
 
 
 static func build_core_visual(parent: Node3D) -> void:
-	var stone_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
 	var iron_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.FORGED_IRON)
 	var gold_mat: StandardMaterial3D = MedievalMaterials.get_material(MedievalMaterials.MatType.BURNISHED_GOLD)
 	var rune_mat: ShaderMaterial = MedievalMaterials.get_rune_shader_material(COL_RUNE_BLUE, Color(0.64, 0.96, 1.0, 1.0), 2.8)
 	var beacon_mat: StandardMaterial3D = _get_core_beacon_mat()
 
-	_add_mesh(parent, _sphere(0.78, 16, 10), stone_mat, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, "CoreBody")
+	var evo_mat: ShaderMaterial = ShaderMaterial.new()
+	var evo_sh: Resource = load("res://shaders/core_evolution.gdshader")
+	if is_instance_valid(evo_sh) and evo_sh is Shader:
+		evo_mat.shader = evo_sh as Shader
+	var body_mat: Material = evo_mat if evo_mat.shader != null else MedievalMaterials.get_material(MedievalMaterials.MatType.WEATHERED_STONE)
+	_add_mesh(parent, _sphere(0.78, 16, 10), body_mat, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, "CoreBody")
 
-	# Gravierte Eisen-/Gold-Baender mit eingearbeiteten Runen-Leuchtstreifen in allen 3 Ebenen
+	# Basis-Eisenbaender
 	for rot_vec: Vector3 in [Vector3.ZERO, Vector3(90.0, 0.0, 0.0), Vector3(0.0, 0.0, 90.0)]:
 		_add_mesh(parent, _cyl(0.82, 0.82, 0.24, 16), iron_mat, Vector3.ZERO, rot_vec)
 		_add_mesh(parent, _cyl(0.845, 0.845, 0.11, 16), gold_mat, Vector3.ZERO, rot_vec)
-		_add_mesh(parent, _cyl(0.86, 0.86, 0.045, 16), rune_mat, Vector3.ZERO, rot_vec, Vector3.ONE, "", false)
 
-	# Aequatoriale & untere Runen-Studs fuer klares Zentrum aus jedem Winkel
+	# Stufe 1: Erwachte Runen-Adern & Studs
+	var stage1: Node3D = Node3D.new()
+	stage1.name = "Stage1Veins"
+	stage1.visible = false
+	parent.add_child(stage1)
+	for rot_vec: Vector3 in [Vector3.ZERO, Vector3(90.0, 0.0, 0.0), Vector3(0.0, 0.0, 90.0)]:
+		_add_mesh(stage1, _cyl(0.86, 0.86, 0.05, 16), rune_mat, Vector3.ZERO, rot_vec, Vector3.ONE, "", false)
 	var stud_offsets: Array[Vector3] = [
 		Vector3(0.0, -0.79, 0.0),
 		Vector3(0.80, 0.0, 0.0),
@@ -390,28 +399,120 @@ static func build_core_visual(parent: Node3D) -> void:
 		Vector3(0.0, 0.0, -0.80)
 	]
 	for offset: Vector3 in stud_offsets:
-		_add_mesh(parent, _box(Vector3(0.24, 0.24, 0.24)), rune_mat, offset, Vector3(45.0, 45.0, 0.0), Vector3.ONE, "", false)
+		_add_mesh(stage1, _box(Vector3(0.24, 0.24, 0.24)), rune_mat, offset, Vector3(45.0, 45.0, 0.0), Vector3.ONE, "", false)
 
-	# Erhoehte Runen-Krone + leuchtendes Kern-Auge auf der Oberseite (bleibt unter 3 Ruestungsringen lesbar)
+	# Stufe 2: Schwebende innere Runen-Fragmente
+	var stage2: Node3D = Node3D.new()
+	stage2.name = "Stage2OrbitPivot"
+	stage2.visible = false
+	parent.add_child(stage2)
+	for i: int in range(4):
+		var a: float = (float(i) / 4.0) * TAU
+		_add_mesh(stage2, _prism(Vector3(0.20, 0.34, 0.20)), rune_mat, Vector3(cos(a) * 1.18, 0.28, sin(a) * 1.18), Vector3(18.0, rad_to_deg(a), 22.0), Vector3.ONE, "", false)
+
+	# Stufe 3: Maechtige Runen-Krone + Aura-Ring
+	var stage3: Node3D = Node3D.new()
+	stage3.name = "Stage3CrownPivot"
+	stage3.visible = false
+	parent.add_child(stage3)
+	for crown_ang: float in [0.0, 60.0, 120.0, 180.0, 240.0, 300.0]:
+		var rad: float = deg_to_rad(crown_ang)
+		var cx: float = cos(rad) * 0.50
+		var cz: float = sin(rad) * 0.50
+		_add_mesh(stage3, _prism(Vector3(0.16, 0.38, 0.16)), rune_mat, Vector3(cx, 1.05, cz), Vector3(0.0, -crown_ang, -20.0), Vector3.ONE, "", false)
+	var stage3_ring_mat: StandardMaterial3D = make_material(COL_GOLD, 1.6, 0.2, 0.25, 0.36)
+	_add_mesh(stage3, _cyl(1.42, 1.42, 0.04, 24), stage3_ring_mat, Vector3(0.0, -0.43, 0.0), Vector3.ZERO, Vector3.ONE, "Stage3Aura", false)
+
+	# Stufe 4: Ueberladungs-Funkenflug
+	var overload_fx: CPUParticles3D = CPUParticles3D.new()
+	overload_fx.name = "Stage4OverloadSparks"
+	overload_fx.amount = 18
+	overload_fx.lifetime = 0.52
+	overload_fx.emitting = false
+	overload_fx.direction = Vector3.UP
+	overload_fx.spread = 80.0
+	overload_fx.initial_velocity_min = 3.2
+	overload_fx.initial_velocity_max = 6.8
+	overload_fx.gravity = Vector3(0.0, -4.0, 0.0)
+	overload_fx.scale_amount_min = 0.08
+	overload_fx.scale_amount_max = 0.16
+	overload_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var spk_mesh: BoxMesh = BoxMesh.new()
+	spk_mesh.size = Vector3.ONE
+	spk_mesh.material = make_material(Color(1.0, 0.34, 0.12, 1.0), 2.8, 0.0, 0.3)
+	overload_fx.mesh = spk_mesh
+	parent.add_child(overload_fx)
+
+	# Speed-Boost Partikel-Schweif
+	var boost_fx: CPUParticles3D = CPUParticles3D.new()
+	boost_fx.name = "BoostTrailFX"
+	boost_fx.amount = 20
+	boost_fx.lifetime = 0.38
+	boost_fx.emitting = false
+	boost_fx.direction = Vector3(0.0, 0.4, 0.0)
+	boost_fx.spread = 45.0
+	boost_fx.initial_velocity_min = 2.0
+	boost_fx.initial_velocity_max = 4.6
+	boost_fx.gravity = Vector3.ZERO
+	boost_fx.scale_amount_min = 0.12
+	boost_fx.scale_amount_max = 0.24
+	boost_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bst_mesh: BoxMesh = BoxMesh.new()
+	bst_mesh.size = Vector3.ONE
+	bst_mesh.material = make_material(COL_RUNE_BLUE, 2.8, 0.0, 0.25)
+	boost_fx.mesh = bst_mesh
+	parent.add_child(boost_fx)
+
+	# Erhoehte Runen-Krone + leuchtendes Kern-Auge auf der Oberseite
 	_add_mesh(parent, _cyl(0.42, 0.50, 0.14, 8), gold_mat, Vector3(0.0, 0.78, 0.0))
 	_add_mesh(parent, _cyl(0.32, 0.38, 0.10, 8), iron_mat, Vector3(0.0, 0.85, 0.0))
 	_add_mesh(parent, _sphere(0.27, 12, 8), beacon_mat, Vector3(0.0, 0.94, 0.0), Vector3.ZERO, Vector3.ONE, "CoreEye", false)
-	for crown_ang: float in [0.0, 90.0, 180.0, 270.0]:
-		var rad: float = deg_to_rad(crown_ang)
-		var cx: float = cos(rad) * 0.44
-		var cz: float = sin(rad) * 0.44
-		_add_mesh(parent, _prism(Vector3(0.16, 0.28, 0.16)), rune_mat, Vector3(cx, 0.94, cz), Vector3(0.0, -crown_ang, -22.0), Vector3.ONE, "", false)
 
-	# Dezenter Boden-Positionsmarker unter dem Kern fuer praezises Ausweichen
 	var foot_mat: StandardMaterial3D = make_material(COL_RUNE_BLUE, 1.5, 0.0, 0.35, 0.30)
 	_add_mesh(parent, _cyl(0.95, 0.95, 0.03, 24), foot_mat, Vector3(0.0, -0.44, 0.0), Vector3.ZERO, Vector3.ONE, "CoreFootBeacon", false)
 
 	var core_light: OmniLight3D = OmniLight3D.new()
+	core_light.name = "CoreLight"
 	core_light.light_color = COL_RUNE_BLUE
 	core_light.light_energy = 1.65
 	core_light.omni_range = 7.2
 	core_light.position = Vector3(0.0, 0.85, 0.0)
 	parent.add_child(core_light)
+
+
+static func get_dominant_theme(parts: Array) -> Dictionary:
+	var fire_score: int = 0
+	var stone_score: int = 0
+	var iron_score: int = 0
+	var arcane_score: int = 0
+	for raw_part: Variant in parts:
+		if not is_instance_valid(raw_part):
+			continue
+		var part_node: Node = raw_part as Node
+		if part_node == null or not ("part_data" in part_node):
+			continue
+		var pdata: PartData = part_node.get("part_data") as PartData
+		if pdata == null:
+			continue
+		if pdata.causes_burn or pdata.explodes_on_destroy or pdata.category == PartData.PartCategory.WOOD:
+			fire_score += 2 if (pdata.causes_burn or pdata.explodes_on_destroy) else 1
+		elif pdata.category == PartData.PartCategory.STONE:
+			stone_score += 2
+		elif pdata.mesh_type == PartData.MeshType.IRON_RAM or pdata.mesh_type == PartData.MeshType.SPEAR_BARRICADE or pdata.category == PartData.PartCategory.MELEE:
+			iron_score += 2
+		elif pdata.category == PartData.PartCategory.RANGED or pdata.category == PartData.PartCategory.UTILITY:
+			arcane_score += 2
+
+	var best: int = maxi(maxi(fire_score, stone_score), maxi(iron_score, arcane_score))
+	if best <= 0:
+		return {"name": "Runen", "color": COL_RUNE_BLUE, "rim": Color(0.64, 0.96, 1.0, 1.0)}
+	if fire_score == best:
+		return {"name": "Feuer", "color": Color(1.0, 0.45, 0.14, 1.0), "rim": Color(1.0, 0.86, 0.35, 1.0)}
+	if stone_score == best:
+		return {"name": "Fels", "color": Color(0.32, 0.86, 0.56, 1.0), "rim": Color(0.92, 0.82, 0.32, 1.0)}
+	if iron_score == best:
+		return {"name": "Stahl", "color": Color(0.38, 0.76, 1.0, 1.0), "rim": Color(0.84, 0.94, 1.0, 1.0)}
+	return {"name": "Arkan", "color": Color(0.66, 0.38, 1.0, 1.0), "rim": Color(0.88, 0.68, 1.0, 1.0)}
 
 
 static func build_magnet_aura(parent: Node3D) -> MeshInstance3D:

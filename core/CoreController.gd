@@ -19,6 +19,11 @@ const COMBO_WINDOW: float = 4.5
 const FURROW_POOL_SIZE: int = 24
 const FURROW_STEP_DIST: float = 2.0
 const FURROW_MIN_SPEED: float = 5.5
+const BOOST_SPEED_MULT: float = 1.65
+const BOOST_RAM_MULT: float = 1.45
+const BOOST_MIN_START_STAMINA: float = 0.18
+const OVERLOAD_L1_PARTS: int = 15
+const OVERLOAD_L2_PARTS: int = 23
 const INVULN_DURATION: float = 0.22
 const CORE_RAM_COOLDOWN: float = 0.4
 const CORE_RAM_DAMAGE: float = 10.0
@@ -93,12 +98,38 @@ var _last_furrow_pos: Vector3 = Vector3.ZERO
 var _furrow_mesh: CylinderMesh = null
 var _furrow_mat: StandardMaterial3D = null
 
+var _boost_stamina: float = 1.0
+var _is_boosting: bool = false
+var _boost_exhausted: bool = false
+var _evolution_stage: int = 0
+var _overload_level: int = 0
+var _dominant_theme: String = "Runen"
+var _theme_color: Color = Color(0.22, 0.714, 1.0, 1.0)
+var _motion_audio_timer: float = 0.0
+var _flame_roller_timer: float = 0.0
+var _flame_trail_timer: float = 0.0
+var _blade_cyclone_timer: float = 0.0
+var _blade_slash_timer: float = 0.0
+var _maelstrom_timer: float = 0.0
+var _maelstrom_tick_timer: float = 0.0
+var _eq_leap_timer: float = 0.0
+
+var _core_body_mesh: MeshInstance3D = null
+var _stage1_veins: Node3D = null
+var _stage2_orbit: Node3D = null
+var _stage3_crown: Node3D = null
+var _stage4_sparks: CPUParticles3D = null
+var _boost_trail_fx: CPUParticles3D = null
+var _core_light: OmniLight3D = null
+var _foot_beacon: MeshInstance3D = null
+
 
 func _ready() -> void:
 	add_to_group("player_core")
 	current_hp = max_hp
 
 	VisualBuilder.build_core_visual(visual_pivot)
+	_cache_evolution_visual_nodes()
 	_aura_mesh = VisualBuilder.build_magnet_aura(magnet_aura_root)
 	magnet_aura_root.visible = false
 	_build_nova_charge_ring()
@@ -110,7 +141,21 @@ func _ready() -> void:
 	EventBus.part_detached.connect(_on_parts_changed)
 	EventBus.enemy_killed.connect(_on_destruction_enemy_killed)
 	EventBus.camp_destroyed.connect(_on_destruction_camp_destroyed)
+	_refresh_evolution_and_overload()
 	_emit_stats()
+
+
+func _cache_evolution_visual_nodes() -> void:
+	if visual_pivot == null or not is_instance_valid(visual_pivot):
+		return
+	_core_body_mesh = visual_pivot.get_node_or_null("CoreBody") as MeshInstance3D
+	_stage1_veins = visual_pivot.get_node_or_null("Stage1Veins") as Node3D
+	_stage2_orbit = visual_pivot.get_node_or_null("Stage2OrbitPivot") as Node3D
+	_stage3_crown = visual_pivot.get_node_or_null("Stage3CrownPivot") as Node3D
+	_stage4_sparks = visual_pivot.get_node_or_null("Stage4OverloadSparks") as CPUParticles3D
+	_boost_trail_fx = visual_pivot.get_node_or_null("BoostTrailFX") as CPUParticles3D
+	_core_light = visual_pivot.get_node_or_null("CoreLight") as OmniLight3D
+	_foot_beacon = visual_pivot.get_node_or_null("CoreFootBeacon") as MeshInstance3D
 
 
 func set_world_references(parts_container: Node3D, synergy_mgr: Node) -> void:
@@ -141,6 +186,52 @@ func get_combo_count() -> int:
 
 func get_combo_shard_mult() -> float:
 	return 1.0 + minf(float(_combo_count) * 0.10, 2.0)
+
+
+func is_boosting() -> bool:
+	return _is_boosting
+
+
+func get_boost_stamina() -> float:
+	return _boost_stamina
+
+
+func get_evolution_stage() -> int:
+	return _evolution_stage
+
+
+func get_overload_level() -> int:
+	return _overload_level
+
+
+func get_overload_ratio() -> float:
+	if socket_manager == null:
+		return 0.0
+	return clampf(float(socket_manager.get_attached_count()) / 26.0, 0.0, 1.0)
+
+
+func activate_flame_roller(duration: float = 4.0) -> void:
+	_flame_roller_timer = maxf(_flame_roller_timer, duration)
+	_flame_trail_timer = 0.0
+	_play_core_squash(1.1)
+
+
+func activate_blade_cyclone(duration: float = 3.5) -> void:
+	_blade_cyclone_timer = maxf(_blade_cyclone_timer, duration)
+	_blade_slash_timer = 0.0
+	_play_core_squash(1.15)
+
+
+func activate_arcane_maelstrom(duration: float = 4.0) -> void:
+	_maelstrom_timer = maxf(_maelstrom_timer, duration)
+	_maelstrom_tick_timer = 0.0
+	_play_core_squash(1.1)
+
+
+func trigger_earthquake_leap() -> void:
+	_eq_leap_timer = 0.24
+	_invuln_timer = maxf(_invuln_timer, 0.35)
+	_play_core_squash(1.25)
 
 
 func register_destruction_credit(points: int = 1) -> void:
@@ -239,25 +330,33 @@ func _physics_process(delta: float) -> void:
 
 	var input_vec: Vector2 = _read_movement_input()
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
+	_update_speed_boost(delta, input_vec)
 	var speed_ratio: float = get_speed_ratio()
 	var combo_speed_bonus: float = minf(float(_combo_count) * 0.015, 0.18) if _combo_timer > 0.0 else 0.0
 	var shrine_speed_mult: float = 1.35 if _shrine_buff_timer > 0.0 else 1.0
 	var momentum_speed_bonus: float = 1.0 + _momentum * 0.14
-	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus() + combo_speed_bonus) * shrine_speed_mult * momentum_speed_bonus
+	var boost_speed_mult: float = BOOST_SPEED_MULT if _is_boosting else 1.0
+	var flame_speed_mult: float = 1.25 if _flame_roller_timer > 0.0 else 1.0
+	var target_max_speed: float = BASE_MAX_SPEED * speed_ratio * (speed_upgrade_mult + socket_manager.get_total_speed_bonus() + combo_speed_bonus) * shrine_speed_mult * momentum_speed_bonus * boost_speed_mult * flame_speed_mult
+
+	var overload_accel_mult: float = 1.0 if _overload_level == 0 else (0.68 if _overload_level == 1 else 0.45)
+	var overload_decel_mult: float = 1.0 if _overload_level == 0 else (0.62 if _overload_level == 1 else 0.42)
+	if _is_boosting:
+		overload_accel_mult = maxf(overload_accel_mult, 1.35)
 
 	var is_dashing: bool = _dash_timer > 0.0
 	if is_dashing:
 		velocity.x = _dash_vel.x
 		velocity.z = _dash_vel.z
 	elif move_dir.length_squared() > 0.01:
-		var accel: float = BASE_ACCEL * (0.50 + 0.50 * speed_ratio)
+		var accel: float = BASE_ACCEL * (0.50 + 0.50 * speed_ratio) * overload_accel_mult
 		var horiz_v: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
 		if horiz_v.length_squared() > 1.0 and horiz_v.normalized().dot(move_dir.normalized()) < 0.0:
 			accel *= 1.35
 		velocity.x = move_toward(velocity.x, move_dir.x * target_max_speed, accel * delta)
 		velocity.z = move_toward(velocity.z, move_dir.z * target_max_speed, accel * delta)
 	else:
-		var decel: float = BASE_DECEL * (0.55 + 0.45 * speed_ratio)
+		var decel: float = BASE_DECEL * (0.55 + 0.45 * speed_ratio) * overload_decel_mult
 		velocity.x = move_toward(velocity.x, 0.0, decel * delta)
 		velocity.z = move_toward(velocity.z, 0.0, decel * delta)
 
@@ -266,9 +365,12 @@ func _physics_process(delta: float) -> void:
 
 	_apply_arena_boundary(delta, input_vec, is_dashing)
 	var ground_y: float = MedievalLevelBuilder.get_ground_y(get_tree(), global_position.x, global_position.z)
-	global_position.y = ground_y + 0.78
+	var eq_hop_y: float = sin((_eq_leap_timer / 0.24) * PI) * 2.2 if _eq_leap_timer > 0.0 else 0.0
+	global_position.y = ground_y + 0.78 + eq_hop_y
 
 	_update_momentum_and_combo(delta, ground_y, target_max_speed)
+	_update_active_ability_auras(delta)
+	_update_evolution_visuals(delta)
 	_update_roll_furrows(ground_y)
 	_update_visual_roll(delta)
 	_process_avalanche_synergy(delta, input_vec)
@@ -276,8 +378,183 @@ func _physics_process(delta: float) -> void:
 	_process_shrapnel_input(delta, input_vec)
 	_process_core_ramming()
 
-	socket_manager.rotate_y(SOCKET_SPIN_SPEED * delta)
+	var spin_mult: float = 9.5 if _blade_cyclone_timer > 0.0 else 1.0
+	socket_manager.rotate_y(SOCKET_SPIN_SPEED * spin_mult * delta)
+	_emit_motion_audio(delta, target_max_speed)
 	_emit_stats()
+
+
+func _update_speed_boost(delta: float, input_vec: Vector2) -> void:
+	var wants_boost: bool = Input.is_action_pressed("speed_boost") and input_vec.length_squared() > 0.02
+	var drain_rate: float = 0.55 if _overload_level == 0 else (0.78 if _overload_level == 1 else 1.05)
+	var regen_rate: float = 0.52 if _overload_level == 0 else (0.34 if _overload_level == 1 else 0.20)
+	var prev_boosting: bool = _is_boosting
+	var prev_stamina: float = _boost_stamina
+
+	if _boost_exhausted and _boost_stamina >= 0.30:
+		_boost_exhausted = false
+
+	if wants_boost and not _boost_exhausted and (_is_boosting or _boost_stamina >= BOOST_MIN_START_STAMINA):
+		_is_boosting = true
+		_boost_stamina = maxf(_boost_stamina - drain_rate * delta, 0.0)
+		if _boost_stamina <= 0.001:
+			_is_boosting = false
+			_boost_exhausted = true
+	else:
+		_is_boosting = false
+		_boost_stamina = minf(_boost_stamina + regen_rate * delta, 1.0)
+
+	if _boost_trail_fx != null and is_instance_valid(_boost_trail_fx):
+		_boost_trail_fx.emitting = _is_boosting
+
+	if prev_boosting != _is_boosting or absf(_boost_stamina - prev_stamina) >= 0.04 or (_boost_stamina >= 0.99 and prev_stamina < 0.99):
+		EventBus.speed_boost_changed.emit(_boost_stamina, _is_boosting, _boost_exhausted)
+
+
+func _update_active_ability_auras(delta: float) -> void:
+	if _eq_leap_timer > 0.0:
+		_eq_leap_timer = maxf(_eq_leap_timer - delta, 0.0)
+		if _eq_leap_timer <= 0.0:
+			_execute_earthquake_slam()
+
+	if _flame_roller_timer > 0.0:
+		_flame_roller_timer = maxf(_flame_roller_timer - delta, 0.0)
+		_flame_trail_timer -= delta
+		if _flame_trail_timer <= 0.0:
+			_flame_trail_timer = 0.26
+			EventBus.spawn_fire_zone.emit(global_position, 4.2, 4.5, 22.0)
+
+	if _blade_cyclone_timer > 0.0:
+		_blade_cyclone_timer = maxf(_blade_cyclone_timer - delta, 0.0)
+		_blade_slash_timer -= delta
+		if _blade_slash_timer <= 0.0:
+			_blade_slash_timer = 0.24
+			var rad: float = socket_manager.get_outer_radius() + 2.4
+			var r_sq: float = rad * rad
+			for node: Node in get_tree().get_nodes_in_group("enemies"):
+				if not is_instance_valid(node):
+					continue
+				var enemy: Node3D = node as Node3D
+				if enemy != null and enemy.global_position.distance_squared_to(global_position) <= r_sq and enemy.has_method("take_damage"):
+					var kb: Vector3 = (enemy.global_position - global_position).normalized() * 14.0
+					enemy.call("take_damage", 26.0, kb, false)
+			for p_node: Node in get_tree().get_nodes_in_group("enemy_projectiles"):
+				if is_instance_valid(p_node) and p_node is Node3D and (p_node as Node3D).global_position.distance_squared_to(global_position) <= r_sq:
+					if p_node.has_method("destroy_as_intercepted"):
+						p_node.call("destroy_as_intercepted")
+
+	if _maelstrom_timer > 0.0:
+		_maelstrom_timer = maxf(_maelstrom_timer - delta, 0.0)
+		_maelstrom_tick_timer -= delta
+		_attract_nearby_loose_parts(22.0)
+		if _maelstrom_tick_timer <= 0.0:
+			_maelstrom_tick_timer = 0.22
+			var v_rad_sq: float = 16.0 * 16.0
+			for node: Node in get_tree().get_nodes_in_group("enemies"):
+				if not is_instance_valid(node):
+					continue
+				var enemy: Node3D = node as Node3D
+				if enemy != null and enemy.global_position.distance_squared_to(global_position) <= v_rad_sq:
+					var pull_dir: Vector3 = (global_position - enemy.global_position).normalized() * 7.5
+					if enemy.has_method("apply_vortex_slow"):
+						enemy.call("apply_vortex_slow", 0.35, pull_dir)
+					elif enemy.has_method("take_damage"):
+						enemy.call("take_damage", 10.0, pull_dir, false)
+			for p_node: Node in get_tree().get_nodes_in_group("enemy_projectiles"):
+				if is_instance_valid(p_node) and p_node is Node3D and (p_node as Node3D).global_position.distance_squared_to(global_position) <= v_rad_sq:
+					if p_node.has_method("destroy_as_intercepted"):
+						p_node.call("destroy_as_intercepted")
+
+
+func _execute_earthquake_slam() -> void:
+	var fx_parent: Node = get_tree().current_scene
+	VisualBuilder.spawn_shockwave_ring(fx_parent, global_position, 14.0, VisualBuilder.COL_GOLD, 0.55)
+	VisualBuilder.spawn_burst_particles(fx_parent, global_position, VisualBuilder.COL_GRANITE, 30, 11.5, 0.30)
+	EventBus.request_hit_stop.emit(0.05)
+	EventBus.request_screen_shake.emit(0.72, 0.35)
+	EventBus.earthquake_triggered.emit(global_position, 14.0, 95.0)
+	var rad_sq: float = 14.0 * 14.0
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node):
+			continue
+		var enemy: Node3D = node as Node3D
+		if enemy != null and enemy.global_position.distance_squared_to(global_position) <= rad_sq and enemy.has_method("take_damage"):
+			var kb: Vector3 = (enemy.global_position - global_position).normalized() * 24.0
+			if enemy.has_method("apply_stun"):
+				enemy.call("apply_stun", 2.2)
+			enemy.call("take_damage", 95.0, kb, false)
+
+
+func _update_evolution_visuals(delta: float) -> void:
+	if _stage2_orbit != null and is_instance_valid(_stage2_orbit) and _stage2_orbit.visible:
+		_stage2_orbit.rotate_y(delta * 1.9)
+	if _stage3_crown != null and is_instance_valid(_stage3_crown) and _stage3_crown.visible:
+		_stage3_crown.rotate_y(-delta * 1.1)
+	if _overload_level >= 2 and visual_pivot != null and is_instance_valid(visual_pivot):
+		visual_pivot.position = Vector3(randf_range(-0.04, 0.04), randf_range(-0.02, 0.02), randf_range(-0.04, 0.04))
+	elif visual_pivot != null and is_instance_valid(visual_pivot):
+		visual_pivot.position = Vector3.ZERO
+
+
+func _emit_motion_audio(delta: float, target_max_speed: float) -> void:
+	_motion_audio_timer += delta
+	if _motion_audio_timer >= 0.10:
+		_motion_audio_timer = 0.0
+		var speed: float = Vector2(velocity.x, velocity.z).length()
+		var ratio: float = clampf(speed / maxf(target_max_speed, 1.0), 0.0, 1.4)
+		EventBus.core_motion_audio.emit(ratio, get_total_mass(), _is_boosting)
+
+
+func _refresh_evolution_and_overload() -> void:
+	if socket_manager == null:
+		return
+	var attached_parts: Array[BasePart] = socket_manager.get_attached_parts()
+	var cnt: int = attached_parts.size()
+
+	var stage: int = 0
+	if cnt >= 23:
+		stage = 4
+	elif cnt >= 15:
+		stage = 3
+	elif cnt >= 8:
+		stage = 2
+	elif cnt >= 3:
+		stage = 1
+	_evolution_stage = stage
+
+	var over_lvl: int = 0
+	if cnt >= OVERLOAD_L2_PARTS:
+		over_lvl = 2
+	elif cnt >= OVERLOAD_L1_PARTS:
+		over_lvl = 1
+	_overload_level = over_lvl
+
+	var theme: Dictionary = VisualBuilder.get_dominant_theme(attached_parts)
+	_dominant_theme = str(theme.get("name", "Runen"))
+	var raw_col: Variant = theme.get("color", VisualBuilder.COL_RUNE_BLUE)
+	_theme_color = (raw_col as Color) if raw_col is Color else VisualBuilder.COL_RUNE_BLUE
+	var overload_factor: float = 1.0 if over_lvl >= 2 else (0.35 if over_lvl == 1 else 0.0)
+
+	if _core_body_mesh != null and is_instance_valid(_core_body_mesh) and _core_body_mesh.material_override is ShaderMaterial:
+		var sm: ShaderMaterial = _core_body_mesh.material_override as ShaderMaterial
+		sm.set_shader_parameter("evolution_stage", float(_evolution_stage))
+		sm.set_shader_parameter("overload_factor", overload_factor)
+		sm.set_shader_parameter("vein_color", Vector3(_theme_color.r, _theme_color.g, _theme_color.b))
+
+	if _stage1_veins != null and is_instance_valid(_stage1_veins):
+		_stage1_veins.visible = _evolution_stage >= 1
+	if _stage2_orbit != null and is_instance_valid(_stage2_orbit):
+		_stage2_orbit.visible = _evolution_stage >= 2
+	if _stage3_crown != null and is_instance_valid(_stage3_crown):
+		_stage3_crown.visible = _evolution_stage >= 3
+	if _stage4_sparks != null and is_instance_valid(_stage4_sparks):
+		_stage4_sparks.emitting = _evolution_stage >= 4
+	if _core_light != null and is_instance_valid(_core_light):
+		_core_light.light_color = Color(1.0, 0.34, 0.16, 1.0) if over_lvl >= 2 else _theme_color
+		_core_light.light_energy = 1.5 + float(_evolution_stage) * 0.28
+
+	EventBus.core_evolution_changed.emit(_evolution_stage, _dominant_theme, _theme_color)
+	EventBus.overload_changed.emit(_overload_level, get_overload_ratio(), cnt)
 
 
 func _update_momentum_and_combo(delta: float, ground_y: float, target_max_speed: float) -> void:
@@ -657,6 +934,9 @@ func _process_core_ramming() -> void:
 	if speed < 2.2:
 		return
 	var momentum_mult: float = get_momentum_damage_mult()
+	var boost_mult: float = BOOST_RAM_MULT if _is_boosting else 1.0
+	var flame_mult: float = 2.0 if _flame_roller_timer > 0.0 else 1.0
+	var total_ram_mult: float = momentum_mult * boost_mult * flame_mult
 	for body: Node3D in ram_area.get_overlapping_bodies():
 		if body.is_in_group("enemies") and body.has_method("take_damage"):
 			var id: int = body.get_instance_id()
@@ -664,14 +944,16 @@ func _process_core_ramming() -> void:
 				continue
 			_ram_cooldowns[id] = CORE_RAM_COOLDOWN
 			var kb_dir: Vector3 = Vector3(body.global_position.x - global_position.x, 0.0, body.global_position.z - global_position.z).normalized()
-			body.call("take_damage", CORE_RAM_DAMAGE * momentum_mult, kb_dir * (7.5 * momentum_mult), false)
+			body.call("take_damage", CORE_RAM_DAMAGE * total_ram_mult, kb_dir * (7.5 * total_ram_mult), _flame_roller_timer > 0.0)
+			EventBus.heavy_impact_audio.emit(clampf(total_ram_mult * 0.5, 0.2, 1.0), get_total_mass(), "stone")
 			_play_core_squash(0.75)
 		elif (body.is_in_group("destructible_camps") or body.is_in_group("world_pois")) and body.has_method("take_damage"):
 			var camp_id: int = body.get_instance_id()
 			if _ram_cooldowns.has(camp_id):
 				continue
 			_ram_cooldowns[camp_id] = CORE_RAM_COOLDOWN
-			body.call("take_damage", CORE_RAM_DAMAGE * 1.4 * momentum_mult)
+			body.call("take_damage", CORE_RAM_DAMAGE * 1.4 * total_ram_mult)
+			EventBus.heavy_impact_audio.emit(clampf(total_ram_mult * 0.65, 0.3, 1.0), get_total_mass(), "stone")
 			_play_core_squash(0.85)
 
 
@@ -690,6 +972,9 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 
 	VisualBuilder.flash_node_meshes(visual_pivot, 0.09)
 	_play_core_squash(1.1)
+	if _overload_level >= 2 and amount >= 22.0 and socket_manager != null and socket_manager.get_attached_count() > 0:
+		var aim_away: Vector3 = Vector3(-knockback.x, 0.0, -knockback.z).normalized()
+		socket_manager.fire_targeted_salvo(global_position, aim_away, 2, 0.6, _parts_container)
 	EventBus.request_hit_stop.emit(0.04)
 	EventBus.request_screen_shake.emit(0.42, 0.22)
 	EventBus.core_damaged.emit(current_hp, max_hp, amount)
@@ -718,6 +1003,7 @@ func _die() -> void:
 
 
 func _on_parts_changed(_part: Node3D, _data: Resource, _sock_idx: int) -> void:
+	_refresh_evolution_and_overload()
 	_emit_stats()
 
 

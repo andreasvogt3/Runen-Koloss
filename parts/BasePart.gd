@@ -292,18 +292,30 @@ func take_damage(amount: float, is_fire: bool = false, is_arrow: bool = false) -
 	if _is_destroyed or state != PartState.ATTACHED or part_data == null:
 		return
 
+	var overload_lvl: int = _get_core_overload_level()
 	if part_data.category == PartData.PartCategory.STONE and (is_fire or is_arrow):
 		VisualBuilder.spawn_burst_particles(get_parent(), global_position, VisualBuilder.COL_GRANITE, 5, 4.5, 0.12)
-		return
+		if overload_lvl < 2 or is_fire:
+			return
+		amount *= 0.25
 
 	if is_fire and part_data.is_flammable:
 		ignite(8.5)
 
-	current_hp -= amount
+	var dmg_mult: float = 1.0
+	if is_fire or is_arrow:
+		dmg_mult = 1.35 if overload_lvl >= 2 else (1.15 if overload_lvl == 1 else 1.0)
+	current_hp -= amount * dmg_mult
 	VisualBuilder.flash_node_meshes(visual_root, 0.08)
 
 	if current_hp <= 0.0:
 		_shatter()
+
+
+func _get_core_overload_level() -> int:
+	if _core_ref != null and is_instance_valid(_core_ref) and _core_ref.has_method("get_overload_level"):
+		return int(_core_ref.call("get_overload_level"))
+	return 0
 
 
 func _shatter() -> void:
@@ -400,12 +412,14 @@ func _process_attached(delta: float) -> void:
 	_process_ramming()
 
 	if is_burning:
+		var overload_lvl: int = _get_core_overload_level()
+		var spread_delay: float = FIRE_SPREAD_DELAY * (0.50 if overload_lvl >= 1 else 1.0)
 		_burn_time_remaining -= delta
 		_burn_spread_timer += delta
-		take_damage(BURN_DPS * delta, false, false)
+		take_damage(BURN_DPS * delta * (1.25 if overload_lvl >= 2 else 1.0), false, false)
 		if _is_destroyed:
 			return
-		if _burn_spread_timer >= FIRE_SPREAD_DELAY:
+		if _burn_spread_timer >= spread_delay:
 			_burn_spread_timer = 0.0
 			_spread_fire_to_neighbors()
 		if _burn_time_remaining <= 0.0:
@@ -491,6 +505,7 @@ func _process_ramming() -> void:
 
 
 func _spread_fire_to_neighbors() -> void:
+	var spread_rad: float = FIRE_SPREAD_RADIUS * (1.35 if _get_core_overload_level() >= 1 else 1.0)
 	for node: Node in get_tree().get_nodes_in_group("attached_parts"):
 		if not is_instance_valid(node):
 			continue
@@ -499,7 +514,7 @@ func _spread_fire_to_neighbors() -> void:
 			continue
 		if other.part_data == null or not other.part_data.is_flammable:
 			continue
-		if global_position.distance_to(other.global_position) <= FIRE_SPREAD_RADIUS:
+		if global_position.distance_to(other.global_position) <= spread_rad:
 			other.ignite(7.5)
 
 
