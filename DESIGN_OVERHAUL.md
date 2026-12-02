@@ -65,6 +65,6 @@
 - [x] **Block 3:** Dynamische Weltgrenzen, Schwung- & Combo-System, Distrikt-Garnisonen, Elite-Champions & Sektor-Spawning
 - [x] **Block 4:** 6 interaktive Welt-POIs (`WorldPOI.gd`), Domino-Einsturz + Ruinen, Look-Ahead-Kamera & Biom-Luftpartikel
 - [x] **Block 5:** Art-Direction-Harmonisierung, shader-gestützte Materialien, flatternde Banner, Landmark-Bauten & `320m`-Post-Processing
-- [ ] **Block 6:** Lebendige Mittelalter-Ambience, Boss-Kriegstrommeln & neue Combo-/Schrein-/Schmiede-SFX
+- [x] **Block 6:** Lebendige Mittelalter-Ambience, Boss-Kriegstrommeln & neue Combo-/Schrein-/Schmiede-SFX
 - [ ] **Block 7:** Handgefertigtes Indie-UI, Live-Vektor-Minimap (`MinimapWidget.gd`), Combo-/Schwung-HUD & ausgebautes 3D-Diorama-Menü
 - [ ] **Block 8:** Großwelt-QA-Testsuite (`AutoPlaytest.gd`), Performance-Härtung (`avg_step_ms`), Doku-Update & finaler Push

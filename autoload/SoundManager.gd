@@ -30,20 +30,30 @@ const _SFX_COOLDOWNS_MS: Dictionary = {
 	"boss_horn": 350,
 	"synergy_fanfare": 250,
 	"mission_victory": 500,
-	"ui_click": 35
+	"ui_click": 35,
+	"shrine_chime": 180,
+	"forge_anvil": 180,
+	"domino_rumble": 120,
+	"combo_tick": 90,
+	"stronghold_horn": 350
 }
 
 const _SFX_PRIORITY: Dictionary = {
 	"mission_victory": 3,
 	"synergy_fanfare": 3,
 	"boss_horn": 3,
+	"stronghold_horn": 3,
+	"shrine_chime": 3,
+	"forge_anvil": 3,
 	"trebuchet_merge": 3,
 	"ui_click": 3,
 	"shrapnel_blast": 2,
 	"powder_boom": 2,
+	"domino_rumble": 2,
 	"nova_blast": 2,
 	"salvo_fire": 2,
 	"low_hp_pulse": 2,
+	"combo_tick": 2,
 	"stone_crash": 1,
 	"wood_splinter": 1,
 	"iron_clank": 1,
@@ -55,7 +65,12 @@ const _SFX_FALLBACKS: Dictionary = {
 	"salvo_fire": "shrapnel_blast",
 	"nova_blast": "powder_boom",
 	"low_hp_pulse": "hit_impact",
-	"trebuchet_merge": "synergy_fanfare"
+	"trebuchet_merge": "synergy_fanfare",
+	"shrine_chime": "synergy_fanfare",
+	"forge_anvil": "iron_clank",
+	"domino_rumble": "stone_crash",
+	"combo_tick": "ui_click",
+	"stronghold_horn": "boss_horn"
 }
 
 var master_volume: float = 0.85
@@ -69,6 +84,9 @@ var _last_played_msec: Dictionary = {}
 var _next_player_idx: int = 0
 var _magnet_player: AudioStreamPlayer = null
 var _magnet_active: bool = false
+var _ambience_player: AudioStreamPlayer = null
+var _boss_drum_player: AudioStreamPlayer = null
+var _last_combo_played: int = 0
 var _shutting_down: bool = false
 
 
@@ -89,14 +107,17 @@ func _exit_tree() -> void:
 func stop_all_for_shutdown() -> void:
 	_shutting_down = true
 	_magnet_active = false
-	if _magnet_player != null and is_instance_valid(_magnet_player):
-		if _magnet_player.playing:
-			_magnet_player.stop()
-		_magnet_player.stream = null
-		if _magnet_player.get_parent() == self:
-			remove_child(_magnet_player)
-		_magnet_player.free()
+	for loop_p: AudioStreamPlayer in [_magnet_player, _ambience_player, _boss_drum_player]:
+		if loop_p != null and is_instance_valid(loop_p):
+			if loop_p.playing:
+				loop_p.stop()
+			loop_p.stream = null
+			if loop_p.get_parent() == self:
+				remove_child(loop_p)
+			loop_p.free()
 	_magnet_player = null
+	_ambience_player = null
+	_boss_drum_player = null
 	for p: AudioStreamPlayer in _players:
 		if is_instance_valid(p):
 			if p.playing:
@@ -113,6 +134,7 @@ func stop_all_for_shutdown() -> void:
 	_streams.clear()
 	MedievalMaterials.clear_cache()
 	VisualBuilder.clear_cache()
+	WorldFoliageBuilder.clear_cache()
 
 
 func _build_player_pool() -> void:
@@ -138,6 +160,24 @@ func _build_player_pool() -> void:
 		_magnet_player.stream = raw_magnet as AudioStreamWAV
 	add_child(_magnet_player)
 
+	_ambience_player = AudioStreamPlayer.new()
+	_ambience_player.bus = "Master"
+	_ambience_player.volume_db = -21.0
+	var raw_amb: Variant = _streams.get("world_ambience", null)
+	if typeof(raw_amb) == TYPE_OBJECT and is_instance_valid(raw_amb):
+		_ambience_player.stream = raw_amb as AudioStreamWAV
+	add_child(_ambience_player)
+	if _ambience_player.stream != null and DisplayServer.get_name() != "headless":
+		_ambience_player.play()
+
+	_boss_drum_player = AudioStreamPlayer.new()
+	_boss_drum_player.bus = "Master"
+	_boss_drum_player.volume_db = -11.5
+	var raw_drum: Variant = _streams.get("boss_drums", null)
+	if typeof(raw_drum) == TYPE_OBJECT and is_instance_valid(raw_drum):
+		_boss_drum_player.stream = raw_drum as AudioStreamWAV
+	add_child(_boss_drum_player)
+
 
 func _connect_event_bus() -> void:
 	if not is_instance_valid(EventBus):
@@ -160,8 +200,16 @@ func _connect_event_bus() -> void:
 		EventBus.part_burn_state_changed.connect(_on_part_burn_state_changed)
 	if not EventBus.boss_spawned.is_connected(_on_boss_spawned):
 		EventBus.boss_spawned.connect(_on_boss_spawned)
+	if not EventBus.boss_defeated.is_connected(_on_boss_defeated_audio):
+		EventBus.boss_defeated.connect(_on_boss_defeated_audio)
+	if not EventBus.game_over.is_connected(_on_game_over_audio):
+		EventBus.game_over.connect(_on_game_over_audio)
 	if not EventBus.mission_completed.is_connected(_on_mission_completed):
 		EventBus.mission_completed.connect(_on_mission_completed)
+	if not EventBus.poi_completed.is_connected(_on_poi_completed_audio):
+		EventBus.poi_completed.connect(_on_poi_completed_audio)
+	if not EventBus.combo_updated.is_connected(_on_combo_updated_audio):
+		EventBus.combo_updated.connect(_on_combo_updated_audio)
 
 
 func _disconnect_event_bus() -> void:
@@ -185,8 +233,16 @@ func _disconnect_event_bus() -> void:
 		EventBus.part_burn_state_changed.disconnect(_on_part_burn_state_changed)
 	if EventBus.boss_spawned.is_connected(_on_boss_spawned):
 		EventBus.boss_spawned.disconnect(_on_boss_spawned)
+	if EventBus.boss_defeated.is_connected(_on_boss_defeated_audio):
+		EventBus.boss_defeated.disconnect(_on_boss_defeated_audio)
+	if EventBus.game_over.is_connected(_on_game_over_audio):
+		EventBus.game_over.disconnect(_on_game_over_audio)
 	if EventBus.mission_completed.is_connected(_on_mission_completed):
 		EventBus.mission_completed.disconnect(_on_mission_completed)
+	if EventBus.poi_completed.is_connected(_on_poi_completed_audio):
+		EventBus.poi_completed.disconnect(_on_poi_completed_audio)
+	if EventBus.combo_updated.is_connected(_on_combo_updated_audio):
+		EventBus.combo_updated.disconnect(_on_combo_updated_audio)
 
 
 func set_master_volume(linear: float) -> void:
@@ -380,10 +436,47 @@ func _on_part_burn_state_changed(_part: Node3D, is_burning: bool) -> void:
 
 func _on_boss_spawned(_name: String, _title: String, _max_hp: float, _phases: int) -> void:
 	play_sfx("boss_horn", -1.0, false)
+	if not _shutting_down and DisplayServer.get_name() != "headless" and _boss_drum_player != null and is_instance_valid(_boss_drum_player) and _boss_drum_player.stream != null:
+		if not _boss_drum_player.playing:
+			_boss_drum_player.play()
+
+
+func _stop_boss_drums() -> void:
+	if _boss_drum_player != null and is_instance_valid(_boss_drum_player) and _boss_drum_player.playing:
+		_boss_drum_player.stop()
+
+
+func _on_boss_defeated_audio(_boss_name: String) -> void:
+	_stop_boss_drums()
+
+
+func _on_game_over_audio(_wave: int, _kills: int, _shards: int) -> void:
+	_stop_boss_drums()
 
 
 func _on_mission_completed(_id: int, _title: String, _reward: String) -> void:
+	_stop_boss_drums()
 	play_sfx("mission_victory", -1.5, false)
+
+
+func _on_poi_completed_audio(_poi_id: int, poi_type: int, _title: String, _reward_text: String) -> void:
+	if poi_type == 1:
+		play_sfx("shrine_chime", -1.5, false)
+	elif poi_type == 2:
+		play_sfx("forge_anvil", -1.5, false)
+	elif poi_type == 4:
+		play_sfx("stronghold_horn", -1.0, false)
+	else:
+		play_sfx("domino_rumble", -2.5)
+
+
+func _on_combo_updated_audio(combo_count: int, _multiplier: float, _timer_ratio: float) -> void:
+	if combo_count <= 0:
+		_last_combo_played = 0
+		return
+	if combo_count >= 2 and combo_count > _last_combo_played and (combo_count % 2 == 0 or combo_count == 3):
+		_last_combo_played = combo_count
+		play_sfx("combo_tick", -5.5, false)
 
 
 func _generate_all_streams() -> void:
@@ -408,6 +501,13 @@ func _build_sounds() -> void:
 	_streams["nova_blast"] = _synth_nova_blast(0.56)
 	_streams["low_hp_pulse"] = _synth_low_hp_pulse(0.46)
 	_streams["trebuchet_merge"] = _synth_trebuchet_merge(0.72)
+	_streams["shrine_chime"] = _synth_fanfare([523.25, 659.25, 783.99, 1046.5], 0.65)
+	_streams["forge_anvil"] = _synth_metallic_clank(0.42, 620.0, 960.0)
+	_streams["domino_rumble"] = _synth_noise_thump(0.55, 86.0, 32.0, 0.78, 707)
+	_streams["combo_tick"] = _synth_ui_latch(0.095, 640.0, 960.0)
+	_streams["stronghold_horn"] = _synth_war_horn(0.95, 110.0)
+	_streams["world_ambience"] = _synth_world_ambience(2.4)
+	_streams["boss_drums"] = _synth_boss_drums(1.2)
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -744,3 +844,39 @@ func _synth_trebuchet_merge(duration: float) -> AudioStreamWAV:
 
 		samples[i] = mix_val * _envelope_attack_release(i, n, 0.004, 0.075)
 	return _make_wav(_apply_warm_hall(samples, 0.24, 0.025, 0.40, 1.25))
+
+
+func _synth_world_ambience(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1101
+	var lp: float = 0.0
+	for i: int in range(n):
+		var t: float = float(i) / float(n)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.04)
+		var gust: float = 0.55 + 0.45 * sin(TAU * 1.0 * t)
+		var warm_drone: float = sin(TAU * 65.0 * (float(i) / float(SAMPLE_RATE))) * 0.08
+		samples[i] = (lp * 0.36 * gust + warm_drone)
+	return _make_wav(samples, true)
+
+
+func _synth_boss_drums(duration: float) -> AudioStreamWAV:
+	var n: int = maxi(2, int(duration * float(SAMPLE_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(n)
+	var hits: Array[float] = [0.0, 0.30, 0.60, 0.85]
+	var gains: Array[float] = [0.95, 0.52, 0.85, 0.48]
+	for i: int in range(n):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var mix_val: float = 0.0
+		for h_idx: int in range(hits.size()):
+			var dt: float = sec - hits[h_idx]
+			if dt < 0.0:
+				continue
+			var env: float = minf(dt / 0.006, 1.0) * exp(-dt * 10.5)
+			var f: float = lerpf(88.0, 42.0, minf(dt * 8.0, 1.0))
+			mix_val += sin(TAU * f * dt) * env * gains[h_idx]
+		samples[i] = clampf(mix_val * 0.52, -1.0, 1.0)
+	return _make_wav(samples, true)
